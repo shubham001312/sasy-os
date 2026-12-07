@@ -1,4 +1,5 @@
-/* Sasy bar style. Colours come from theme.css, which points at themes/dark.css or themes/light.css. */
+/* Sasy bar. Colours come from theme.css, which points at themes/dark.css or themes/light.css.
+   Nothing here animates on its own: the bar only redraws when a value changes or you point at it. */
 @import "theme.css";
 
 * {
@@ -14,15 +15,19 @@ window#waybar {
   color: @fg;
 }
 
-/* Left and right glass pills */
+/* Glass pills: left group, status group, window buttons */
 .modules-left,
-.modules-right {
+#status,
+#win {
   background: @glass;
   border: 1px solid @line;
-  border-radius: 20px;
-  padding: 0 10px;
+  border-radius: 21px;
   box-shadow: inset 0 1px 0 @hi;
 }
+
+.modules-left { padding: 0 8px; }
+#status       { padding: 0 8px; }
+#win          { padding: 0 5px; margin-left: 8px; }
 
 tooltip {
   background: @tip;
@@ -35,21 +40,28 @@ tooltip label {
   padding: 2px 4px;
 }
 
-/* Workspaces: dots, the active one stretches into a pill */
+/* Workspaces: a dot each. Empty ones are faint, the one you are on is an amber pill with its number. */
 #workspaces {
-  padding: 0 4px;
+  padding: 0 2px;
 }
 
 #workspaces button {
   min-width: 8px;
   min-height: 8px;
-  margin: 15px 4px;
+  margin: 16px 4px;
   padding: 0;
-  border-radius: 5px;
-  background: @dim;
+  border-radius: 10px;
+  background: @mut;
+  transition: min-width 0.28s cubic-bezier(0.3, 1.3, 0.5, 1), background 0.2s;
+}
+
+#workspaces button label {
   color: transparent;
   font-size: 1px;
-  transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+#workspaces button.empty {
+  background: @dim;
 }
 
 #workspaces button:hover {
@@ -59,34 +71,47 @@ tooltip label {
 }
 
 #workspaces button.active {
-  min-width: 26px;
+  min-width: 30px;
+  min-height: 20px;
+  margin: 10px 4px;
   background: @accent;
+}
+
+#workspaces button.active label {
+  color: @ink;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 #workspaces button.urgent {
   background: @warn;
 }
 
-/* Window buttons at the far right: minimise, maximise, close. Clear icons, big click area. */
+#window {
+  color: @mut;
+  padding: 0 10px 0 8px;
+}
+
+window#waybar.empty #window {
+  padding: 0;
+}
+
+/* Window buttons: minimise, maximise, close */
 #custom-min,
 #custom-max,
 #custom-close {
   font-size: 15px;
   color: @mut;
   min-width: 30px;
-  margin: 6px 1px;
+  margin: 5px 1px;
   padding: 0;
-  border-radius: 10px;
-  transition: background 0.2s, color 0.2s;
-}
-
-#custom-min {
-  margin-left: 8px;
+  border-radius: 15px;
+  transition: background 0.15s, color 0.15s;
 }
 
 #custom-min:hover,
 #custom-max:hover {
-  background: alpha(@fg, 0.14);
+  background: @chip;
   color: @fg;
 }
 
@@ -95,41 +120,31 @@ tooltip label {
   color: #ffffff;
 }
 
-#window {
-  color: @mut;
-  padding: 0 8px 0 6px;
+/* No window on this workspace: the buttons have nothing to act on */
+window#waybar.empty #win {
+  opacity: 0.4;
 }
 
-window#waybar.empty #window {
-  padding: 0;
-}
-
-/* Music island */
+/* Music island: only shows while music plays */
 #mpris {
-  background: rgba(8, 9, 14, 0.88);
+  background: @island;
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 20px;
-  padding: 0 20px;
-  transition: padding 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.4s;
-  animation: island 2.8s ease-in-out infinite alternate;
+  border: 1px solid alpha(@accent, 0.55);
+  border-radius: 21px;
+  padding: 0 18px;
+  transition: padding 0.3s cubic-bezier(0.3, 1.3, 0.5, 1);
 }
 
 #mpris:hover {
-  padding: 0 38px;
+  padding: 0 30px;
 }
 
 #mpris.paused {
-  color: rgba(255, 255, 255, 0.62);
-  animation: none;
+  color: rgba(255, 255, 255, 0.6);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
-@keyframes island {
-  from { box-shadow: inset 0 0 0 0 alpha(@accent, 0); border-color: rgba(255, 255, 255, 0.16); }
-  to   { box-shadow: inset 0 0 14px 0 alpha(@accent, 0.55); border-color: alpha(@accent, 0.7); }
-}
-
-/* Right side widgets */
+/* Status items */
 #network,
 #pulseaudio,
 #backlight,
@@ -140,17 +155,14 @@ window#waybar.empty #window {
 #tray,
 #clock {
   padding: 0 9px;
-  transition: color 0.3s;
+  transition: color 0.15s;
 }
 
 #network:hover,
 #pulseaudio:hover,
 #backlight:hover,
 #power-profiles-daemon:hover,
-#custom-theme:hover {
-  color: @acct;
-}
-
+#custom-theme:hover,
 #custom-panel:hover {
   color: @acct;
 }
@@ -161,16 +173,12 @@ window#waybar.empty #window {
   font-size: 16px;
 }
 
-#power-profiles-daemon.performance {
-  color: @acct;
-}
-
-#power-profiles-daemon.power-saver {
-  color: @ok;
-}
+#power-profiles-daemon.performance { color: @acct; }
+#power-profiles-daemon.power-saver { color: @ok; }
 
 #clock {
   font-weight: 600;
+  padding-right: 12px;
 }
 
 #network.disconnected,
@@ -178,18 +186,9 @@ window#waybar.empty #window {
   color: @mut;
 }
 
-/* Charging animation: a light sweeps across the battery while it charges */
-#battery.charging {
+#battery.charging,
+#battery.plugged {
   color: @ok;
-  border-radius: 12px;
-  background-image: linear-gradient(90deg, alpha(@ok, 0), alpha(@ok, 0.4), alpha(@ok, 0));
-  background-size: 200% 100%;
-  animation: charge 1.8s linear infinite;
-}
-
-@keyframes charge {
-  from { background-position: 200% 0; }
-  to   { background-position: -100% 0; }
 }
 
 #battery.warning:not(.charging) {
@@ -197,11 +196,8 @@ window#waybar.empty #window {
 }
 
 #battery.critical:not(.charging) {
-  color: @warn;
-  animation: low 0.9s ease-in-out infinite alternate;
-}
-
-@keyframes low {
-  from { color: @warn; }
-  to   { color: @mut; }
+  color: #ffffff;
+  background: #e5484d;
+  border-radius: 12px;
+  margin: 8px 2px;
 }

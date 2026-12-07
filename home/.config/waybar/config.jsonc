@@ -2,7 +2,7 @@
 {
   "layer": "top",
   "position": "top",
-  "height": 40,
+  "height": 42,
   "margin-top": 8,
   "margin-left": 14,
   "margin-right": 14,
@@ -11,7 +11,17 @@
 
   "modules-left": ["hyprland/workspaces", "hyprland/window"],
   "modules-center": ["mpris"],
-  "modules-right": ["network", "pulseaudio", "backlight", "battery", "power-profiles-daemon", "custom/theme", "custom/panel", "tray", "clock", "custom/min", "custom/max", "custom/close"],
+  "modules-right": ["group/status", "group/win"],
+
+  // The two pills on the right. Reorder or remove names to change what shows.
+  "group/status": {
+    "orientation": "inherit",
+    "modules": ["network", "pulseaudio", "backlight", "battery", "power-profiles-daemon", "custom/theme", "custom/panel", "tray", "clock"]
+  },
+  "group/win": {
+    "orientation": "inherit",
+    "modules": ["custom/min", "custom/max", "custom/close"]
+  },
 
   "hyprland/workspaces": {
     "format": "{id}",
@@ -37,9 +47,9 @@
   },
 
   "network": {
-    "interval": 3,
-    "format-wifi": "󰖩  󰇚 {bandwidthDownBytes}",
-    "format-ethernet": "󰈀  󰇚 {bandwidthDownBytes}  󰕒 {bandwidthUpBytes}",
+    "interval": 5,
+    "format-wifi": "󰖩  {bandwidthDownBytes}",
+    "format-ethernet": "󰈀  {bandwidthDownBytes}",
     "format-disconnected": "󰖪  offline",
     "tooltip-format-wifi": "{essid}  {signalStrength}%\n{ifname}  {ipaddr}\nDown {bandwidthDownBytes}   Up {bandwidthUpBytes}",
     "tooltip-format-ethernet": "{ifname}  {ipaddr}\nDown {bandwidthDownBytes}   Up {bandwidthUpBytes}"
@@ -109,7 +119,7 @@
   },
 
   "clock": {
-    "format": "{:%a %d %b    %H:%M}",
+    "format": "{:%a %d %b   %H:%M}",
     "tooltip-format": "<tt>{calendar}</tt>"
   }
 }
