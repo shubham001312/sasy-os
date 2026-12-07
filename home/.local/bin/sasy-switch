@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Sasy window switcher: Alt + Tab with a card for every window.
+
+  sasy-switch next | prev   open the cards (or move along them); letting go of Alt picks the card
+  sasy-switch show          open the cards and keep them open until you pick one
+  sasy-switch daemon        started with the desktop so the cards appear instantly
+
+In the cards: Tab or arrows move, Enter or a click picks, Esc cancels.
+"""
+import os
+import socket
+import sys
+
+SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "sasy-switch.sock")
+
+
+def send(command):
+    """Hand the command to the running switcher. False if there is none."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(0.5)
+            s.connect(SOCK)
+            s.sendall(command.encode())
+        return True
+    except OSError:
+        return False
+
+
+COMMAND = sys.argv[1] if len(sys.argv) > 1 else "next"
+if COMMAND not in ("next", "prev", "show", "daemon"):
+    print(__doc__)
+    sys.exit(1)
+if COMMAND != "daemon" and send(COMMAND):
+    sys.exit(0)
+if COMMAND == "daemon" and send("ping"):
+    sys.exit(0)             # one is already running
+
+# ---- from here on this process is the switcher itself ----------------
+import glob  # noqa: E402
+import json  # noqa: E402
+import subprocess  # noqa: E402
+
+import gi  # noqa: E402
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("Gtk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell, Pango  # noqa: E402
+
+HOME = os.path.expanduser("~")
+CARD_W, CARD_H, PER_ROW = 264, 150, 5
+
+COLORS = {
+    "dark": dict(fg="#ffffff", mut="rgba(255,255,255,0.6)", glass="rgba(16,18,30,0.60)",
+                 card="rgba(255,255,255,0.07)", well="rgba(0,0,0,0.30)", line="rgba(255,255,255,0.14)",
+                 accent="#ffb454", ink="#2a1a00"),
+    "light": dict(fg="#14161f", mut="rgba(20,22,31,0.6)", glass="rgba(255,255,255,0.72)",
+                  card="rgba(255,255,255,0.6)", well="rgba(20,22,31,0.10)", line="rgba(20,22,31,0.12)",
+                  accent="#f29a2e", ink="#2a1a00"),
+}
+
+CSS = """
+* { font-family: "Inter", sans-serif; font-size: 13px; }
+window { background: transparent; }
+.tray { background: %(glass)s; border: 1px solid %(line)s; border-radius: 28px; padding: 16px; }
+.card { background: %(card)s; border: 2px solid transparent; border-radius: 18px; padding: 8px 8px 9px 8px;
+        transition: border-color 0.12s, background 0.12s; }
+.card.picked { border-color: %(accent)s; background: alpha(%(accent)s, 0.16); }
+.well { background: %(well)s; border-radius: 12px; }
+.name { color: %(fg)s; font-weight: 600; }
+.card:not(.picked) .name { color: %(mut)s; font-weight: 500; }
+.where { color: %(mut)s; font-size: 11px; }
+.card.picked .where { color: %(ink)s; background: %(accent)s; border-radius: 7px; padding: 0 6px; font-weight: 700; }
+.empty { color: %(fg)s; font-size: 15px; padding: 18px 26px; }
+"""
+
+
+def theme():
+    try:
+        return "light" if "light" in open(os.path.join(HOME, ".config/sasy/theme")).read() else "dark"
+    except OSError:
+        return "dark"
+
+
+def hypr_json(what):
+    base = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "hypr")
+    path = os.path.join(base, os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", ""), ".socket.sock")
+    if not os.path.exists(path):
+        found = glob.glob(os.path.join(base, "*", ".socket.sock"))
+        path = found[0] if found else path
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(1)
+            s.connect(path)
+            s.sendall(("j/" + what).encode())
+            data = b""
+            while True:
+                part = s.recv(65536)
+                if not part:
+                    break
+                data += part
+        return json.loads(data.decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        return []
+
+
+def dispatch(expr):
+    try:
+        subprocess.run(["hyprctl", "dispatch", expr], capture_output=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+class Switcher(Gtk.Window):
+    def __init__(self):
+        super().__init__()
+        GtkLayerShell.init_for_window(self)
+        GtkLayerShell.set_namespace(self, "sasy-switch")
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+        self.set_app_paintable(True)
+        visual = self.get_screen().get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
+        self.css = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(self.get_screen(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        self.icons = {}
+        for app in Gio.AppInfo.get_all():
+            for key in (app.get_id()[:-8], app.get_startup_wm_class() or "",
+                        os.path.basename(app.get_executable() or "")):
+                if key and app.get_icon():
+                    self.icons.setdefault(key.lower(), app.get_icon())
+                    self.icons.setdefault(key.lower().split(".")[-1], app.get_icon())
+
+        self.tray = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.tray.get_style_context().add_class("tray")
+        self.add(self.tray)
+        self.windows, self.cards, self.thumbs = [], [], {}
+        self.index, self.open, self.hold_alt, self.watch = 0, False, False, 0
+        self.connect("key-press-event", self.on_key)
+        self.connect("key-release-event", self.on_release)
+        self.connect("delete-event", lambda *_: self.hide_cards() or True)
+
+        try:
+            os.remove(SOCK)
+        except OSError:
+            pass
+        self.server = socket.socket(socket.AF_UNIX)
+        self.server.bind(SOCK)
+        self.server.listen(4)
+        GLib.io_add_watch(self.server.fileno(), GLib.IO_IN, self.on_command)
+
+    # ---- commands from the keyboard shortcuts ------------------------
+    def on_command(self, *_):
+        try:
+            conn, _addr = self.server.accept()
+            conn.settimeout(0.3)
+            command = conn.recv(32).decode().strip()
+            conn.close()
+        except OSError:
+            return True
+        self.run(command)
+        return True
+
+    def run(self, command):
+        if command not in ("next", "prev", "show"):
+            return
+        step = -1 if command == "prev" else 1
+        if self.open:
+            self.pick(self.index + step)
+            return
+        self.windows = [c for c in hypr_json("clients") if c.get("mapped") and c.get("class")]
+        self.windows.sort(key=lambda c: c.get("focusHistoryID", 99))
+        self.hold_alt = command != "show"
+        self.build()
+        self.open = True
+        self.show_all()
+        focused_first = bool(self.windows) and self.windows[0].get("focusHistoryID") == 0
+        self.pick(step if focused_first and len(self.windows) > 1 else 0)
+        if self.hold_alt:
+            # Once the cards have the keyboard, letting go of Alt picks the card.
+            self.watch = GLib.timeout_add(40, self.alt_still_down)
+
+    def build(self):
+        self.css.load_from_data((CSS % COLORS[theme()]).encode())
+        for child in self.tray.get_children():
+            self.tray.remove(child)
+        self.cards = []
+        if not self.windows:
+            label = Gtk.Label(label="No windows open")
+            label.get_style_context().add_class("empty")
+            self.tray.pack_start(label, False, False, 0)
+            return
+        row = None
+        for i, w in enumerate(self.windows):
+            if i % PER_ROW == 0:
+                row = Gtk.Box(spacing=10)
+                row.set_halign(Gtk.Align.CENTER)
+                self.tray.pack_start(row, False, False, 0)
+            card = self.make_card(i, w)
+            self.cards.append(card)
+            row.pack_start(card, False, False, 0)
+
+    def make_card(self, i, w):
+        gicon = self.icons.get(w["class"].lower()) or self.icons.get(w["class"].lower().split(".")[-1])
+        event = Gtk.EventBox()
+        event.get_style_context().add_class("card")
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        event.add(col)
+
+        well = Gtk.Overlay()
+        well.get_style_context().add_class("well")
+        well.set_size_request(CARD_W, CARD_H)
+        big = Gtk.Image.new_from_gicon(gicon, Gtk.IconSize.DIALOG) if gicon else \
+            Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DIALOG)
+        big.set_pixel_size(64)
+        well.add(big)
+        shot = Gtk.Image()
+        well.add_overlay(shot)
+        col.pack_start(well, False, False, 0)
+        cached = self.thumbs.get(w["address"])
+        if cached:
+            shot.set_from_pixbuf(cached)
+        self.capture(w, shot)
+
+        foot = Gtk.Box(spacing=8)
+        small = Gtk.Image.new_from_gicon(gicon, Gtk.IconSize.MENU) if gicon else Gtk.Image()
+        small.set_pixel_size(18)
+        name = Gtk.Label(label=w.get("title") or w["class"], xalign=0)
+        name.set_ellipsize(Pango.EllipsizeMode.END)
+        name.set_max_width_chars(24)
+        name.get_style_context().add_class("name")
+        ws = w.get("workspace", {})
+        place = "minimised" if ws.get("name") == "special:min" else \
+            "scratchpad" if str(ws.get("name", "")).startswith("special:") else str(ws.get("id", ""))
+        where = Gtk.Label(label=place)
+        where.get_style_context().add_class("where")
+        foot.pack_start(small, False, False, 0)
+        foot.pack_start(name, True, True, 0)
+        foot.pack_end(where, False, False, 0)
+        col.pack_start(foot, False, False, 0)
+
+        event.connect("button-release-event", lambda *_: self.pick(i) or self.commit())
+        return event
+
+    def capture(self, w, image):
+        """Take a small picture of the window in the background; the card shows it when it is ready."""
+        ident = w.get("stableId")
+        if not ident:
+            return
+        path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "sasy-thumb-%s.jpg" % ident)
+        try:
+            proc = Gio.Subprocess.new(["grim", "-T", str(ident), "-t", "jpeg", "-q", "70", path],
+                                      Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error:
+            return
+
+        def done(p, result):
+            try:
+                if not p.wait_check_finish(result):
+                    return
+                raw = GdkPixbuf.Pixbuf.new_from_file(path)
+                os.remove(path)
+                scale = max(CARD_W / raw.get_width(), CARD_H / raw.get_height())
+                full = raw.scale_simple(max(CARD_W, round(raw.get_width() * scale)),
+                                        max(CARD_H, round(raw.get_height() * scale)), GdkPixbuf.InterpType.BILINEAR)
+                pix = full.new_subpixbuf((full.get_width() - CARD_W) // 2, 0, CARD_W, CARD_H)
+            except (GLib.Error, OSError):
+                return
+            self.thumbs[w["address"]] = pix
+            image.set_from_pixbuf(pix)
+
+        proc.wait_check_async(None, done)
+
+    # ---- moving and picking ------------------------------------------
+    def pick(self, index):
+        if not self.cards:
+            return
+        self.index = index % len(self.cards)
+        for i, card in enumerate(self.cards):
+            ctx = card.get_style_context()
+            (ctx.add_class if i == self.index else ctx.remove_class)("picked")
+
+    def hide_cards(self):
+        if self.watch:
+            GLib.source_remove(self.watch)
+            self.watch = 0
+        self.open = False
+        self.hide()
+
+    def commit(self):
+        target = self.windows[self.index] if self.cards else None
+        self.hide_cards()
+        if target:
+            # Let the cards leave the screen first: Hyprland hands the keyboard back to the old
+            # window when they close, and that must not undo the switch.
+            self.get_display().flush()
+            GLib.timeout_add(45, self.go_to, target)
+
+    def go_to(self, target):
+        if os.environ.get("SASY_DEBUG"):
+            print("go_to", target.get("title"), flush=True)
+        if str(target.get("workspace", {}).get("name", "")).startswith("special:"):
+            # bring a minimised or scratchpad window back to the workspace you are on
+            active = hypr_json("activeworkspace")
+            if isinstance(active, dict) and active.get("id"):
+                dispatch('hl.dsp.window.move({ workspace = %d, window = "address:%s" })'
+                         % (active["id"], target["address"]))
+        dispatch('hl.dsp.focus({ window = "address:%s" })' % target["address"])
+        dispatch('hl.dsp.window.alter_zorder({ mode = "top" })')
+        return False
+
+    def alt_still_down(self):
+        if not self.open:
+            self.watch = 0
+            return False
+        if os.environ.get("SASY_DEBUG"):
+            print("poll active", self.is_active(), flush=True)
+        if not self.is_active():
+            return True                    # the cards do not have the keyboard yet
+        state = Gdk.Keymap.get_for_display(self.get_display()).get_modifier_state()
+        if state & Gdk.ModifierType.MOD1_MASK:
+            return True
+        self.watch = 0
+        self.commit()
+        return False
+
+    def on_key(self, _w, event):
+        name = Gdk.keyval_name(event.keyval) or ""
+        if os.environ.get("SASY_DEBUG"):
+            print("key", name, "index", self.index, flush=True)
+        if name == "Escape":
+            self.hide_cards()
+        elif name in ("Return", "KP_Enter", "space"):
+            self.commit()
+        elif name in ("Tab", "Right", "Down"):
+            self.pick(self.index + (PER_ROW if name == "Down" else 1))
+        elif name in ("ISO_Left_Tab", "Left", "Up"):
+            self.pick(self.index - (PER_ROW if name == "Up" else 1))
+        return True
+
+    def on_release(self, _w, event):
+        if self.hold_alt and (Gdk.keyval_name(event.keyval) or "") in ("Alt_L", "Alt_R", "Meta_L", "Meta_R"):
+            self.commit()
+        return True
+
+
+if __name__ == "__main__":
+    switcher = Switcher()
+    if COMMAND != "daemon":
+        GLib.idle_add(lambda: switcher.run(COMMAND) and False)
+    Gtk.main()
