@@ -93,17 +93,23 @@ class Apps:
 
     def __init__(self):
         self.by_key = {}
-        for app in Gio.AppInfo.get_all():
-            if not app.should_show():
-                continue
-            keys = [app.get_id()[:-8] if app.get_id().endswith(".desktop") else app.get_id()]
-            if app.get_startup_wm_class():
-                keys.append(app.get_startup_wm_class())
-            if app.get_executable():
-                keys.append(os.path.basename(app.get_executable()))
-            for k in keys:
-                self.by_key.setdefault(k.lower(), app)
-                self.by_key.setdefault(k.lower().split(".")[-1], app)
+        apps = [a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_id()]
+        # An app's own id always wins; window class next; the program name last. Otherwise two
+        # entries that share a program (Thunar and its Bulk Rename) could take each other's place.
+        passes = (
+            lambda a: a.get_id()[:-8] if a.get_id().endswith(".desktop") else a.get_id(),
+            lambda a: a.get_startup_wm_class(),
+            lambda a: os.path.basename(a.get_executable() or ""),
+        )
+        for key_of in passes:
+            for app in apps:
+                k = (key_of(app) or "").lower()
+                if k:
+                    self.by_key.setdefault(k, app)
+            for app in apps:
+                k = (key_of(app) or "").lower()
+                if k:
+                    self.by_key.setdefault(k.split(".")[-1], app)
 
     def find(self, key):
         return self.by_key.get(key.lower()) or self.by_key.get(key.lower().split(".")[-1])
@@ -136,6 +142,7 @@ class Dock(Gtk.Window):
         self.items = {}     # key -> (button, [window addresses, most recent first])
         self.order = []
         self.pending = False
+        self.tucked = set()  # windows that are minimised or in the scratchpad
         self.refresh()
         self.listen()
 
@@ -154,7 +161,10 @@ class Dock(Gtk.Window):
         self.pending = False
         clients = [c for c in hypr_json("clients") if c.get("mapped") and c.get("class")]
         clients.sort(key=lambda c: c.get("focusHistoryID", 99))
-        focused = clients[0]["address"] if clients and clients[0].get("focusHistoryID") == 0 else None
+        active = hypr_json("activewindow")   # empty on a workspace with no window
+        focused = active.get("address") if isinstance(active, dict) else None
+        self.tucked = {c["address"] for c in clients
+                       if str(c.get("workspace", {}).get("name", "")).startswith("special:")}
 
         entries = []                      # (key, app, addresses)
         seen = {}
@@ -242,6 +252,10 @@ class Dock(Gtk.Window):
             target = addrs[0]
             if current in addrs and len(addrs) > 1:       # already on this app: go to its next window
                 target = addrs[-1]
+            if target in self.tucked:        # minimised: bring it back to this workspace first
+                here = hypr_json("activeworkspace")
+                if isinstance(here, dict) and here.get("id"):
+                    dispatch('hl.dsp.window.move({ workspace = %d, window = "address:%s" })' % (here["id"], target))
             dispatch('hl.dsp.focus({ window = "address:%s" })' % target)
         return True
 

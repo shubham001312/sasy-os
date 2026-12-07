@@ -11,7 +11,8 @@ import os
 import socket
 import sys
 
-SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "sasy-switch.sock")
+# A socket with no file behind it: nothing to go stale, and a second copy cannot take it over.
+SOCK = "\0sasy-switch-%d" % os.getuid()
 
 
 def send(command):
@@ -127,12 +128,19 @@ class Switcher(Gtk.Window):
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
         self.icons = {}
-        for app in Gio.AppInfo.get_all():
-            for key in (app.get_id()[:-8], app.get_startup_wm_class() or "",
-                        os.path.basename(app.get_executable() or "")):
-                if key and app.get_icon():
-                    self.icons.setdefault(key.lower(), app.get_icon())
-                    self.icons.setdefault(key.lower().split(".")[-1], app.get_icon())
+        apps = [a for a in Gio.AppInfo.get_all() if a.get_id() and a.get_icon()]
+        # an app's own id wins over another app's window class or program name
+        for key_of in (lambda a: a.get_id()[:-8] if a.get_id().endswith(".desktop") else a.get_id(),
+                       lambda a: a.get_startup_wm_class(),
+                       lambda a: os.path.basename(a.get_executable() or "")):
+            for app in apps:
+                key = (key_of(app) or "").lower()
+                if key:
+                    self.icons.setdefault(key, app.get_icon())
+            for app in apps:
+                key = (key_of(app) or "").lower()
+                if key:
+                    self.icons.setdefault(key.split(".")[-1], app.get_icon())
 
         self.tray = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.tray.get_style_context().add_class("tray")
@@ -143,12 +151,13 @@ class Switcher(Gtk.Window):
         self.connect("key-release-event", self.on_release)
         self.connect("delete-event", lambda *_: self.hide_cards() or True)
 
-        try:
-            os.remove(SOCK)
-        except OSError:
-            pass
         self.server = socket.socket(socket.AF_UNIX)
-        self.server.bind(SOCK)
+        try:
+            self.server.bind(SOCK)
+        except OSError:
+            # another copy started at the same moment and owns the cards: hand over and leave
+            send(COMMAND if COMMAND != "daemon" else "")
+            sys.exit(0)
         self.server.listen(4)
         GLib.io_add_watch(self.server.fileno(), GLib.IO_IN, self.on_command)
 
@@ -161,7 +170,11 @@ class Switcher(Gtk.Window):
             conn.close()
         except OSError:
             return True
-        self.run(command)
+        try:
+            self.run(command)
+        except Exception as error:         # one bad window must not stop the cards for good
+            print("sasy-switch:", repr(error), file=sys.stderr, flush=True)
+            self.hide_cards()
         return True
 
     def run(self, command):
@@ -173,11 +186,17 @@ class Switcher(Gtk.Window):
             return
         self.windows = [c for c in hypr_json("clients") if c.get("mapped") and c.get("class")]
         self.windows.sort(key=lambda c: c.get("focusHistoryID", 99))
+        alive = {c["address"] for c in self.windows}
+        self.thumbs = {a: p for a, p in self.thumbs.items() if a in alive}
         self.hold_alt = command != "show"
         self.build()
         self.open = True
         self.show_all()
-        focused_first = bool(self.windows) and self.windows[0].get("focusHistoryID") == 0
+        # Start on the window before this one, but only if the first card really is the window
+        # in front (on an empty workspace it is just the last one used, and that is the one wanted).
+        active = hypr_json("activewindow")
+        focused_first = bool(self.windows) and isinstance(active, dict) and \
+            active.get("address") == self.windows[0]["address"]
         self.pick(step if focused_first and len(self.windows) > 1 else 0)
         if self.hold_alt:
             # Once the cards have the keyboard, letting go of Alt picks the card.
@@ -258,20 +277,31 @@ class Switcher(Gtk.Window):
             return
 
         def done(p, result):
+            GLib.source_remove(guard)
             try:
                 if not p.wait_check_finish(result):
                     return
                 raw = GdkPixbuf.Pixbuf.new_from_file(path)
-                os.remove(path)
                 scale = max(CARD_W / raw.get_width(), CARD_H / raw.get_height())
                 full = raw.scale_simple(max(CARD_W, round(raw.get_width() * scale)),
                                         max(CARD_H, round(raw.get_height() * scale)), GdkPixbuf.InterpType.BILINEAR)
-                pix = full.new_subpixbuf((full.get_width() - CARD_W) // 2, 0, CARD_W, CARD_H)
+                # copy the crop, so the larger picture it was cut from can be let go
+                pix = full.new_subpixbuf((full.get_width() - CARD_W) // 2, 0, CARD_W, CARD_H).copy()
             except (GLib.Error, OSError):
                 return
+            finally:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
             self.thumbs[w["address"]] = pix
             image.set_from_pixbuf(pix)
 
+        def give_up():                     # a stuck screenshot must not pile up
+            proc.force_exit()
+            return True                    # removed in done(), which force_exit triggers
+
+        guard = GLib.timeout_add_seconds(3, give_up)
         proc.wait_check_async(None, done)
 
     # ---- moving and picking ------------------------------------------

@@ -33,8 +33,10 @@ if [ "$n" -gt 0 ] && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
   [ -x "$HOME/.local/bin/sasy-theme" ] && "$HOME/.local/bin/sasy-theme" apply >/dev/null 2>&1 || true
   makoctl reload >/dev/null 2>&1 || true
   pkill -x waybar || true
-  pkill -f "$HOME/.local/bin/sasy-dock" || true
-  pkill -f "$HOME/.local/bin/sasy-switch" || true
+  # Only the running programs themselves, not an editor or a shell that merely names the file.
+  for prog in sasy-dock sasy-switch; do
+    pkill -f "^[^ ]*python[^ ]* $HOME/.local/bin/$prog( |\$)" || true
+  done
   sleep 0.5
   setsid -f waybar >/dev/null 2>&1
   setsid -f "$HOME/.local/bin/sasy-dock" >/dev/null 2>&1
