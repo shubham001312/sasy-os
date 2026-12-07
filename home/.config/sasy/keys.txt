@@ -31,9 +31,9 @@ Win + Left drag | Move with the mouse
 Win + Right drag | Resize with the mouse
 
 # Switch
-Alt + Tab | Next window
-Alt + Shift + Tab | Previous window
-Win + Tab | Window list
+Alt + Tab | Window cards: hold Alt, tap Tab, let go to pick
+Alt + Shift + Tab | Window cards, backwards
+Win + Tab | Window cards that stay open
 Win + G | Group windows into tabs
 Win + [ or ] | Previous or next tab
 

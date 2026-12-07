@@ -41,16 +41,10 @@ hl.bind(mod .. " + CTRL + up",    hl.dsp.window.resize({ x = 0,   y = -40, relat
 hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
 hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
--- Switch windows
-hl.bind("ALT + Tab", function()
-    hl.dispatch(hl.dsp.window.cycle_next())
-    hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top" }))
-end)
-hl.bind("ALT + SHIFT + Tab", function()
-    hl.dispatch(hl.dsp.window.cycle_next({ next = false }))
-    hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top" }))
-end)
-hl.bind(mod .. " + Tab", hl.dsp.exec_cmd(bin .. "sasy-windows"))
+-- Switch windows: cards for every window. Hold ALT, tap Tab to move, let go to pick.
+hl.bind("ALT + Tab",         hl.dsp.exec_cmd(bin .. "sasy-switch next"))
+hl.bind("ALT + SHIFT + Tab", hl.dsp.exec_cmd(bin .. "sasy-switch prev"))
+hl.bind(mod .. " + Tab",     hl.dsp.exec_cmd(bin .. "sasy-switch show")) -- cards stay open until you pick
 
 -- Tabs: group windows into one tabbed window
 hl.bind(mod .. " + G",               hl.dsp.group.toggle())

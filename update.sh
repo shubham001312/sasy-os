@@ -27,8 +27,13 @@ if [ "$n" -gt 0 ] && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
   # Re-apply the current theme so restyled pop-ups, search and terminal pick up the new files.
   [ -x "$HOME/.local/bin/sasy-theme" ] && "$HOME/.local/bin/sasy-theme" apply >/dev/null 2>&1 || true
   makoctl reload >/dev/null 2>&1 || true
-  pkill -x waybar || true; sleep 0.5
+  pkill -x waybar || true
+  pkill -f "$HOME/.local/bin/sasy-dock" || true
+  pkill -f "$HOME/.local/bin/sasy-switch" || true
+  sleep 0.5
   setsid -f waybar >/dev/null 2>&1
+  setsid -f "$HOME/.local/bin/sasy-dock" >/dev/null 2>&1
+  setsid -f "$HOME/.local/bin/sasy-switch" daemon >/dev/null 2>&1
   hyprctl reload >/dev/null 2>&1 || true
   err="$(hyprctl configerrors 2>/dev/null)"
   [ -n "$err" ] && printf 'Hyprland reports a config problem:\n%s\n' "$err"
