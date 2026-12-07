@@ -16,6 +16,12 @@ hl.bind("XF86Launch4",           hl.dsp.exec_cmd(fn .. "perf"),       once) -- F
 hl.bind("XF86Launch3",           hl.dsp.exec_cmd(fn .. "kbd-cycle"),  once) -- Aura key
 hl.bind("XF86TouchpadToggle",    hl.dsp.exec_cmd(fn .. "touchpad"),   once)
 
+-- Keys that are the same on every ASUS laptop
+hl.bind("XF86SelectiveScreenshot", hl.dsp.exec_cmd((os.getenv("HOME") or "") .. "/.local/bin/sasy-shot region"), once) -- Fn + F6 snip
+hl.bind("XF86RFKill",              hl.dsp.exec_cmd(fn .. "airplane"), once) -- Fn + F12 airplane mode
+hl.bind("XF86Launch1",             hl.dsp.exec_cmd((os.getenv("HOME") or "") .. "/.local/bin/sasy-panel"), once)
+hl.bind("XF86Calculator",          hl.dsp.exec_cmd("gnome-calculator"), once)
+
 -- The same actions without Fn, in case a key is not passed through
 hl.bind("SUPER + F5",  hl.dsp.exec_cmd(fn .. "perf"))
 hl.bind("SUPER + F4",  hl.dsp.exec_cmd(fn .. "kbd-cycle"))

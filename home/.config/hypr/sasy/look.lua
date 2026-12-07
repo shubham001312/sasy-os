@@ -24,13 +24,17 @@ hl.config({
     decoration = {
         rounding         = 18,
         rounding_power   = 3,
+        -- Windows stay fully solid: a see-through window makes the GPU blur everything behind it.
+        -- The window you are not using is dimmed a little instead, which costs nothing.
         active_opacity   = 1.0,
-        inactive_opacity = 0.94,
+        inactive_opacity = 1.0,
+        dim_inactive     = true,
+        dim_strength     = 0.07,
         dim_special      = 0.3,
 
         shadow = {
             enabled      = true,
-            range        = 20,
+            range        = 24,
             render_power = 3,
             color        = dark and 0x73000000 or 0x40465a8c,
         },

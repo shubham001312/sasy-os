@@ -51,6 +51,10 @@ touchpad() {
     touch "$state"; hyprctl eval "hl.device({ name = \"$name\", enabled = false })" >/dev/null; osd "Touchpad" "off"
   fi
 }
+airplane() {
+  if rfkill list | grep -q "Soft blocked: no"; then rfkill block all; osd "Airplane mode" "on: Wi-Fi and Bluetooth off"
+  else rfkill unblock all; osd "Airplane mode" "off"; fi
+}
 case "${1:-}" in
   vol-up)      wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+; vol ;;
   vol-down)    wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-; vol ;;
@@ -64,5 +68,6 @@ case "${1:-}" in
   kbd-cycle)   kbd cycle ;;
   perf)        perf ;;
   touchpad)    touchpad ;;
-  *) echo "Usage: sasy-fn vol-up|vol-down|vol-mute|mic-mute|bright-up|bright-down|kbd-up|kbd-down|kbd-cycle|perf|touchpad"; exit 1 ;;
+  airplane)    airplane ;;
+  *) echo "Usage: sasy-fn vol-up|vol-down|vol-mute|mic-mute|bright-up|bright-down|kbd-up|kbd-down|kbd-cycle|perf|touchpad|airplane"; exit 1 ;;
 esac
