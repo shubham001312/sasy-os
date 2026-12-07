@@ -1,9 +1,9 @@
 font=Inter 11
 width=360
-padding=14
+padding=14,16
 margin=12
 border-size=1
-border-radius=16
+border-radius=18
 default-timeout=6000
 max-icon-size=40
 layer=overlay
@@ -16,10 +16,13 @@ progress-color=over #FFB45480
 
 [app-name=sasy-osd]
 anchor=bottom-center
-width=260
-margin=0,0,90,0
-default-timeout=1400
+width=240
+padding=12,18
+margin=0,0,110,0
+border-radius=22
+default-timeout=1200
 text-alignment=center
+format=%s  <b>%b</b>
 
 [mode=do-not-disturb]
 invisible=1

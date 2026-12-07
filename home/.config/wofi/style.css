@@ -1,4 +1,5 @@
-@import "theme.css";
+/* App search. Colours come from theme.css (themes/dark.css or themes/light.css). */
+@import "/home/sasy/.config/wofi/theme.css";
 
 * {
   font-family: "Inter", sans-serif;
@@ -10,23 +11,32 @@
 window {
   background: @glass;
   border: 1px solid @line;
-  border-radius: 22px;
+  border-radius: 24px;
   color: @fg;
 }
 
 #outer-box {
-  margin: 14px;
+  margin: 10px;
   border: none;
   background: transparent;
 }
 
+/* The search field is the headline: large type, no box around it */
 #input {
-  background: @chip;
+  background: transparent;
   color: @fg;
   border: none;
-  border-radius: 14px;
-  padding: 10px 14px;
-  margin-bottom: 10px;
+  border-bottom: 1px solid @line;
+  border-radius: 0;
+  font-size: 19px;
+  font-weight: 500;
+  padding: 12px 12px 14px 12px;
+  margin: 0 4px 8px 4px;
+}
+
+#input image {
+  color: @mut;
+  margin-right: 8px;
 }
 
 #scroll,
@@ -37,7 +47,8 @@ window {
 }
 
 #entry {
-  padding: 9px 12px;
+  padding: 8px 12px;
+  margin: 1px 0;
   border-radius: 14px;
   border: none;
   background: transparent;
@@ -49,9 +60,10 @@ window {
 
 #text {
   color: @fg;
-  margin-left: 10px;
+  margin-left: 12px;
 }
 
 #text:selected {
   color: @selfg;
+  font-weight: 600;
 }

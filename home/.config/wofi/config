@@ -1,10 +1,11 @@
 show=drun
-width=560
-height=400
-location=center
+width=620
+height=440
+location=top
+yoffset=170
 prompt=Search apps
 allow_images=true
-image_size=28
+image_size=30
 insensitive=true
 no_actions=true
 hide_scroll=true
