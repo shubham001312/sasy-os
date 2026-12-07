@@ -1,0 +1,25 @@
+font=Inter 11
+width=360
+padding=14
+margin=12
+border-size=1
+border-radius=16
+default-timeout=6000
+max-icon-size=40
+layer=overlay
+anchor=top-right
+format=<b>%s</b>\n%b
+background-color=#10121ACC
+text-color=#FFFFFFFF
+border-color=#FFFFFF2E
+progress-color=over #FFB45480
+
+[app-name=sasy-osd]
+anchor=bottom-center
+width=260
+margin=0,0,90,0
+default-timeout=1400
+text-alignment=center
+
+[mode=do-not-disturb]
+invisible=1

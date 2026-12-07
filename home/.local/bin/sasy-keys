@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Shortcut cheat sheet.
+wofi --dmenu --prompt "Shortcuts" --width 640 --height 600 --cache-file /dev/null < "$HOME/.config/sasy/keys.txt" >/dev/null

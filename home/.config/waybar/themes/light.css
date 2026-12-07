@@ -1,0 +1,11 @@
+@define-color fg #14161f;
+@define-color mut rgba(20, 22, 31, 0.7);
+@define-color dim rgba(20, 22, 31, 0.32);
+@define-color glass rgba(255, 255, 255, 0.5);
+@define-color line rgba(255, 255, 255, 0.85);
+@define-color hi rgba(255, 255, 255, 0.95);
+@define-color tip rgba(255, 255, 255, 0.96);
+@define-color accent #f29a2e;
+@define-color acct #9a5200;
+@define-color ok #0b6b4f;
+@define-color warn #b3261e;

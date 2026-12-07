@@ -1,0 +1,17 @@
+-- Blur and animation for the bar, launcher and notifications, plus a few window rules.
+hl.layer_rule({ name = "bar-glass",      match = { namespace = "waybar" },        blur = true, ignore_alpha = 0.1 })
+hl.layer_rule({ name = "launcher-glass", match = { namespace = "wofi" },          blur = true, ignore_alpha = 0.1, dim_around = true, animation = "popin 85%" })
+hl.layer_rule({ name = "panel-glass",    match = { namespace = "sasy-panel" },    blur = true, ignore_alpha = 0.1, animation = "slide" })
+hl.layer_rule({ name = "notify-glass",   match = { namespace = "notifications" }, blur = true, ignore_alpha = 0.1, animation = "slide" })
+
+hl.window_rule({
+    name  = "suppress-maximize-events",
+    match = { class = ".*" },
+    suppress_event = "maximize",
+})
+
+hl.window_rule({
+    name  = "float-volume-control",
+    match = { class = ".*pavucontrol.*" },
+    float = true,
+})

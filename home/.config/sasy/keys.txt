@@ -1,0 +1,40 @@
+SUPER + Q or Return        Terminal
+Tap SUPER, or SUPER + Space   App search
+SUPER + A                  Control panel
+SUPER + N                  Minimise window
+SUPER + SHIFT + N          Show minimised windows
+SUPER + E                  Files
+SUPER + B                  Browser
+SUPER + S                  App store
+SUPER + C or W             Close window
+SUPER + F                  Fullscreen
+SUPER + SHIFT + F          Maximise
+SUPER + V                  Float or tile window
+SUPER + P                  Pin floating window
+SUPER + O                  Centre floating window
+SUPER + J                  Change split direction
+SUPER + arrows             Move focus
+SUPER + SHIFT + arrows     Move window
+SUPER + CTRL + arrows      Resize window
+SUPER + ALT + R            Resize mode (arrows, Escape to leave)
+SUPER + left mouse drag    Move window
+SUPER + right mouse drag   Resize window
+ALT + Tab                  Next window
+SUPER + Tab                Window list
+SUPER + G                  Group windows into tabs
+SUPER + [ or ]             Previous or next tab
+SUPER + 1 to 0             Go to workspace
+SUPER + SHIFT + 1 to 0     Move window to workspace
+SUPER + PageUp, PageDown   Previous or next workspace
+SUPER + ` (backtick)       Scratchpad
+SUPER + SHIFT + `          Send window to scratchpad
+SUPER + T                  Light or dark theme
+SUPER + SHIFT + G          Change glass style
+SUPER + SHIFT + S          Screenshot a region
+Print                      Screenshot the screen
+SUPER + L                  Lock
+SUPER + Escape             Power menu
+SUPER + F5                 Power profile (also Fn + F5)
+SUPER + F4                 Keyboard light (also Fn + Up, Down)
+SUPER + /                  This list
+SUPER + M                  Exit Hyprland

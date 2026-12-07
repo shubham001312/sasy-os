@@ -1,0 +1,21 @@
+-- Animations. speed is in tenths of a second. Springs bounce, beziers do not.
+hl.config({ animations = { enabled = true } })
+
+hl.curve("smooth", { type = "bezier", points = { {0.25, 1},   {0.3, 1}  } })
+hl.curve("linear", { type = "bezier", points = { {0, 0},      {1, 1}    } })
+hl.curve("snap",   { type = "bezier", points = { {0.15, 0},   {0.1, 1}  } })
+hl.curve("bounce", { type = "spring", mass = 1, stiffness = 190, damping = 17 })
+hl.curve("soft",   { type = "spring", mass = 1, stiffness = 130, damping = 19 })
+
+hl.animation({ leaf = "global",           enabled = true, speed = 8,   bezier = "smooth" })
+hl.animation({ leaf = "windows",          enabled = true, speed = 5,   spring = "bounce" })
+hl.animation({ leaf = "windowsIn",        enabled = true, speed = 5,   spring = "bounce", style = "popin 82%" })
+hl.animation({ leaf = "windowsOut",       enabled = true, speed = 2.5, bezier = "smooth", style = "popin 88%" })
+hl.animation({ leaf = "windowsMove",      enabled = true, speed = 5,   spring = "soft" })
+hl.animation({ leaf = "fade",             enabled = true, speed = 3,   bezier = "smooth" })
+hl.animation({ leaf = "border",           enabled = true, speed = 6,   bezier = "smooth" })
+hl.animation({ leaf = "layers",           enabled = true, speed = 4,   spring = "bounce", style = "slide" })
+hl.animation({ leaf = "layersOut",        enabled = true, speed = 2,   bezier = "smooth", style = "fade" })
+hl.animation({ leaf = "workspaces",       enabled = true, speed = 5,   spring = "soft",   style = "slide" })
+hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 5,   spring = "soft",   style = "slidevert" })
+hl.animation({ leaf = "zoomFactor",       enabled = true, speed = 7,   bezier = "snap" })
