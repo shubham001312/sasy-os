@@ -77,15 +77,25 @@ def hypr(expr):
 
 
 def close_running():
-    """Close a guide that is already open. True if one was."""
+    """Close a guide or tester that is already open. Returns which one it was ("guide" or "test"), else None."""
     try:
-        pid = int(open(PIDFILE).read().strip())
+        parts = open(PIDFILE).read().split()
+        pid = int(parts[0])
         if b"sasy-keys" not in open("/proc/%d/cmdline" % pid, "rb").read():
-            return False
+            return None
         os.kill(pid, signal.SIGTERM)
-        return True
-    except (OSError, ValueError):
-        return False
+        return parts[1] if len(parts) > 1 else "guide"
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def forget_pidfile():
+    """Remove the pid file, but only if it is still ours: a newer copy may have taken it over."""
+    try:
+        if open(PIDFILE).read().split()[0] == str(os.getpid()):
+            os.remove(PIDFILE)
+    except (OSError, IndexError):
+        pass
 
 
 def read_groups():
@@ -244,13 +254,16 @@ class Sheet(Gtk.Window):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "guide"
+    if mode not in ("guide", "test", "close"):
+        mode = "guide"
     was_open = close_running()
-    if mode == "close" or was_open:
+    # The same shortcut again closes it; the other shortcut switches guide <-> tester.
+    if mode == "close" or was_open == mode:
         hypr('hl.dsp.submap("reset")')
         return
     test = mode == "test"
     with open(PIDFILE, "w") as f:
-        f.write(str(os.getpid()))
+        f.write("%d %s" % (os.getpid(), mode))
     signal.signal(signal.SIGTERM, lambda *_: Gtk.main_quit())
     GLib.timeout_add(200, lambda: True)  # lets Python notice the signal while GTK is idle
     if test:
@@ -259,12 +272,10 @@ def main():
         Sheet(test).show_all()
         Gtk.main()
     finally:
+        # A tester that was replaced by the guide must still hand the keys back.
         if test:
             hypr('hl.dsp.submap("reset")')
-        try:
-            os.remove(PIDFILE)
-        except OSError:
-            pass
+        forget_pidfile()
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ hl.bind("XF86TouchpadToggle",    hl.dsp.exec_cmd(fn .. "touchpad"),   once)
 
 -- Keys that are the same on every ASUS laptop
 hl.bind("XF86SelectiveScreenshot", hl.dsp.exec_cmd((os.getenv("HOME") or "") .. "/.local/bin/sasy-shot region"), once) -- Fn + F6 snip
-hl.bind("XF86RFKill",              hl.dsp.exec_cmd(fn .. "airplane"), once) -- Fn + F12 airplane mode
+hl.bind("XF86RFKill",              hl.dsp.exec_cmd(fn .. "airplane-key"), once) -- Fn + F12: Linux flips the radios, this shows the result
 hl.bind("XF86Launch1",             hl.dsp.exec_cmd((os.getenv("HOME") or "") .. "/.local/bin/sasy-panel"), once)
 hl.bind("XF86Calculator",          hl.dsp.exec_cmd("gnome-calculator"), once)
 

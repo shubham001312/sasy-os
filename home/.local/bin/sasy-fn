@@ -51,9 +51,17 @@ touchpad() {
     touch "$state"; hyprctl eval "hl.device({ name = \"$name\", enabled = false })" >/dev/null; osd "Touchpad" "off"
   fi
 }
-airplane() {
-  if rfkill list | grep -q "Soft blocked: no"; then rfkill block all; osd "Airplane mode" "on: Wi-Fi and Bluetooth off"
-  else rfkill unblock all; osd "Airplane mode" "off"; fi
+airplane_show() {
+  if rfkill list | grep -q "Soft blocked: no"; then osd "Airplane mode" "off"
+  else osd "Airplane mode" "on: Wi-Fi and Bluetooth off"; fi
+}
+airplane() { # from the control panel: switch it here
+  if rfkill list | grep -q "Soft blocked: no"; then rfkill block all; else rfkill unblock all; fi
+  airplane_show
+}
+airplane_key() { # from the plane key: Linux itself switches the radios on that key, so only show the result
+  sleep 0.4
+  airplane_show
 }
 case "${1:-}" in
   vol-up)      wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+; vol ;;
@@ -69,5 +77,6 @@ case "${1:-}" in
   perf)        perf ;;
   touchpad)    touchpad ;;
   airplane)    airplane ;;
-  *) echo "Usage: sasy-fn vol-up|vol-down|vol-mute|mic-mute|bright-up|bright-down|kbd-up|kbd-down|kbd-cycle|perf|touchpad|airplane"; exit 1 ;;
+  airplane-key) airplane_key ;;
+  *) echo "Usage: sasy-fn vol-up|vol-down|vol-mute|mic-mute|bright-up|bright-down|kbd-up|kbd-down|kbd-cycle|perf|touchpad|airplane|airplane-key"; exit 1 ;;
 esac

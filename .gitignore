@@ -1,1 +1,3 @@
 SASY-HANDOFF.md
+__pycache__/
+*.pyc

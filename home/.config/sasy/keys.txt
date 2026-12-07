@@ -65,7 +65,7 @@ Keyboard-light keys | Keyboard light (the laptop does this itself)
 Scissors key | Screenshot a region
 Touchpad key | Touchpad on or off
 Plane key | Airplane mode
-Moon key | Sleep
+Moon key | Sleep (the laptop does this itself)
 Fan key | Power profile (to confirm with the key tester)
 Aura key | Keyboard light (to confirm)
 Armoury Crate key | Control panel (to confirm)

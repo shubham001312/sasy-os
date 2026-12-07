@@ -5,6 +5,9 @@
 set -eu
 cd "$(dirname "$0")"
 BACKUP="$HOME/.config-backup-$(date +%Y%m%d-%H%M%S)"
+TMP="$(mktemp)"
+trap 'rm -f "$TMP"' EXIT
+same() { [ "$(sha256sum < "$1")" = "$(sha256sum < "$2")" ]; } # sha256sum is in every Arch install; cmp is not
 n=0
 while IFS= read -r -d '' f; do
   rel="${f#home/}"
@@ -12,15 +15,17 @@ while IFS= read -r -d '' f; do
   src="$f"
   # The app search style names the home folder; point it at this one.
   if [ "$rel" = ".config/wofi/style.css" ] && [ "$HOME" != /home/sasy ]; then
-    src="$(mktemp)"; sed "s#/home/sasy/#$HOME/#" "$f" > "$src"
+    text="$(cat "$f")"
+    printf '%s\n' "${text//\/home\/sasy\//"$HOME"/}" > "$TMP"
+    src="$TMP"
   fi
-  if [ -f "$dst" ] && cmp -s "$src" "$dst"; then continue; fi
+  if [ -f "$dst" ] && same "$src" "$dst"; then continue; fi
   if [ -e "$dst" ]; then mkdir -p "$BACKUP/$(dirname "$rel")"; cp -a "$dst" "$BACKUP/$rel"; fi
   mkdir -p "$(dirname "$dst")"
   cp "$src" "$dst"
   echo "updated: $rel"
   n=$((n+1))
-done < <(find home -type f -print0)
+done < <(find home -type f -not -path '*/__pycache__/*' -print0)
 chmod +x "$HOME"/.local/bin/sasy-* 2>/dev/null || true
 [ "$n" -gt 0 ] && [ -d "$BACKUP" ] && echo "old copies saved in $BACKUP"
 if [ "$n" -gt 0 ] && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
@@ -35,7 +40,8 @@ if [ "$n" -gt 0 ] && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
   setsid -f "$HOME/.local/bin/sasy-dock" >/dev/null 2>&1
   setsid -f "$HOME/.local/bin/sasy-switch" daemon >/dev/null 2>&1
   hyprctl reload >/dev/null 2>&1 || true
-  err="$(hyprctl configerrors 2>/dev/null)"
-  [ -n "$err" ] && printf 'Hyprland reports a config problem:\n%s\n' "$err"
+  if err="$(hyprctl configerrors 2>/dev/null)" && [ -n "$err" ]; then
+    printf 'Hyprland reports a config problem:\n%s\n' "$err"
+  fi
 fi
 echo "done: $n file(s) updated"
