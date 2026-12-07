@@ -1,40 +1,73 @@
-SUPER + Q or Return        Terminal
-Tap SUPER, or SUPER + Space   App search
-SUPER + A                  Control panel
-SUPER + N                  Minimise window
-SUPER + SHIFT + N          Show minimised windows
-SUPER + E                  Files
-SUPER + B                  Browser
-SUPER + S                  App store
-SUPER + C or W             Close window
-SUPER + F                  Fullscreen
-SUPER + SHIFT + F          Maximise
-SUPER + V                  Float or tile window
-SUPER + P                  Pin floating window
-SUPER + O                  Centre floating window
-SUPER + J                  Change split direction
-SUPER + arrows             Move focus
-SUPER + SHIFT + arrows     Move window
-SUPER + CTRL + arrows      Resize window
-SUPER + ALT + R            Resize mode (arrows, Escape to leave)
-SUPER + left mouse drag    Move window
-SUPER + right mouse drag   Resize window
-ALT + Tab                  Next window
-SUPER + Tab                Window list
-SUPER + G                  Group windows into tabs
-SUPER + [ or ]             Previous or next tab
-SUPER + 1 to 0             Go to workspace
-SUPER + SHIFT + 1 to 0     Move window to workspace
-SUPER + PageUp, PageDown   Previous or next workspace
-SUPER + ` (backtick)       Scratchpad
-SUPER + SHIFT + `          Send window to scratchpad
-SUPER + T                  Light or dark theme
-SUPER + SHIFT + G          Change glass style
-SUPER + SHIFT + S          Screenshot a region
-Print                      Screenshot the screen
-SUPER + L                  Lock
-SUPER + Escape             Power menu
-SUPER + F5                 Power profile (also Fn + F5)
-SUPER + F4                 Keyboard light (also Fn + Up, Down)
-SUPER + /                  This list
-SUPER + M                  Exit Hyprland
+# Shortcut guide shown by Win + / (or Win + F1).
+# A line starting with "# " after a blank line starts a group. Each other line is:  keys | what it does
+# "Win" is the Windows-logo key. Edit freely; the guide reads this file every time it opens.
+
+# Open things
+Tap Win | Search apps
+Win + Space | Search apps
+Win + Q or Enter | Terminal
+Win + E | Files
+Win + B | Browser
+Win + S | App store
+Win + A | Control panel
+
+# This window
+Win + C or W | Close
+Win + F | Fullscreen
+Win + Shift + F | Maximise
+Win + N | Minimise
+Win + Shift + N | Show minimised windows
+Win + V | Float or tile
+Win + P | Pin a floating window
+Win + O | Centre a floating window
+Win + J | Change split direction
+
+# Move and resize
+Win + Arrows | Move focus
+Win + Shift + Arrows | Move the window
+Win + Ctrl + Arrows | Resize the window
+Win + Alt + R | Resize mode (arrows, Esc to leave)
+Win + Left drag | Move with the mouse
+Win + Right drag | Resize with the mouse
+
+# Switch
+Alt + Tab | Next window
+Alt + Shift + Tab | Previous window
+Win + Tab | Window list
+Win + G | Group windows into tabs
+Win + [ or ] | Previous or next tab
+
+# Workspaces
+Win + 1 to 0 | Go to workspace
+Win + Shift + 1 to 0 | Send the window there
+Win + PgUp or PgDn | Previous or next workspace
+Win + Scroll | Previous or next workspace
+3-finger swipe | Previous or next workspace
+Win + ` | Scratchpad
+Win + Shift + ` | Send the window to the scratchpad
+
+# Desktop
+Win + T | Light or dark theme
+Win + L | Lock
+Win + Esc | Power menu
+Print | Screenshot the screen
+Win + Shift + S | Screenshot a region
+Win + Shift + G | Change glass style
+Win + / or F1 | This guide
+Win + Shift + / | Key tester: see what a key sends
+Win + M | Log out
+
+# Laptop keys, by the picture on the key
+Speaker keys | Volume down, up, mute
+Mic key | Mute the microphone
+Sun keys | Screen brightness
+Keyboard-light keys | Keyboard light (the laptop does this itself)
+Scissors key | Screenshot a region
+Touchpad key | Touchpad on or off
+Plane key | Airplane mode
+Moon key | Sleep
+Fan key | Power profile (to confirm with the key tester)
+Aura key | Keyboard light (to confirm)
+Armoury Crate key | Control panel (to confirm)
+Win + F5 | Power profile, works on any keyboard
+Win + F4 | Keyboard light, works on any keyboard
