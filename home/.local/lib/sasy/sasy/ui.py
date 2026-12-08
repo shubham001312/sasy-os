@@ -58,12 +58,12 @@ textview { border-radius: 12px; }
 selection { background: alpha(%(accent)s, 0.35); color: %(fg)s; }
 switch { background: %(chip_hi)s; border: none; border-radius: 14px; min-width: 44px; min-height: 24px; }
 switch:checked { background: %(accent)s; }
-switch slider { background: #ffffff; border: none; border-radius: 12px; min-width: 20px; min-height: 20px; margin: 2px;
+switch slider { background: #ffffff; border: 1px solid rgba(0,0,0,0.16); border-radius: 12px; min-width: 20px; min-height: 20px; margin: 2px;
                 box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
 switch image { color: transparent; }
 scale trough { background: %(chip_hi)s; border: none; border-radius: 4px; min-height: 6px; }
 scale highlight { background: %(accent)s; border: none; border-radius: 4px; }
-scale slider { background: #ffffff; border: none; border-radius: 9px; min-width: 18px; min-height: 18px; margin: -6px;
+scale slider { background: #ffffff; border: 1px solid rgba(0,0,0,0.16); border-radius: 9px; min-width: 18px; min-height: 18px; margin: -6px;
                box-shadow: 0 1px 4px rgba(0,0,0,0.35); }
 scrollbar { background: transparent; }
 scrollbar slider { background: %(dim)s; border-radius: 4px; min-width: 6px; min-height: 6px; }
@@ -108,7 +108,11 @@ def use_css(extra=""):
 
 
 def _load():
-    _provider.load_from_data(((BASE_CSS + _extra) % colors()).encode())
+    c = colors()
+    extra = _extra
+    for key, value in c.items():       # only %(name)s is filled in, so a plain 50% in an app's CSS is safe
+        extra = extra.replace("%%(%s)s" % key, value)
+    _provider.load_from_data(((BASE_CSS % c) + extra).encode())
     return False
 
 

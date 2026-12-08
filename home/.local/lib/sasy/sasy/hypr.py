@@ -58,20 +58,32 @@ def listen(on_event):
     """
     from gi.repository import GLib
     sock = socket.socket(socket.AF_UNIX)
-    sock.connect(_socket(".socket2.sock"))
+    try:
+        sock.connect(_socket(".socket2.sock"))
+    except OSError:
+        sock.close()
+        return None                    # Hyprland is not running: no events, but no crash either
     sock.setblocking(False)
+    pending = [b""]                    # an event cut in two by a read is joined with the next read
 
     def ready(_fd, condition):
         if condition & GLib.IO_HUP:
             return False
         try:
-            data = sock.recv(65536).decode("utf-8", "replace")
+            data = sock.recv(65536)
         except OSError:
             return True
-        for line in data.splitlines():
-            name, _, rest = line.partition(">>")
-            on_event(name, rest)
-        return bool(data)
+        if not data:
+            return False
+        lines = (pending[0] + data).split(b"\n")
+        pending[0] = lines.pop()
+        for line in lines:
+            name, _, rest = line.decode("utf-8", "replace").partition(">>")
+            try:
+                on_event(name, rest)
+            except Exception as error:  # one bad event must not stop all later ones
+                print("sasy: event handler failed:", repr(error), flush=True)
+        return True
 
     GLib.io_add_watch(sock.fileno(), GLib.IO_IN | GLib.IO_HUP, ready)
     return sock

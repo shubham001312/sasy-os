@@ -166,9 +166,14 @@ class Switcher(Gtk.Window):
         try:
             conn, _addr = self.server.accept()
             conn.settimeout(0.3)
-            command = conn.recv(32).decode().strip()
+            # only this user's own programs may drive the cards (the socket has no file to protect it)
+            creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+            uid = int.from_bytes(creds[4:8], sys.byteorder)
+            command = conn.recv(32).decode("ascii", "ignore").strip()
             conn.close()
         except OSError:
+            return True
+        if uid != os.getuid():
             return True
         try:
             self.run(command)
