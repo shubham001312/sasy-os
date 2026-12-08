@@ -1,0 +1,12 @@
+{
+  "appearance": { "palette": { "type": "scheme-neutral" } },
+  "dock": { "enable": true, "pinnedOnStartup": false, "hoverToReveal": true,
+            "pinnedApps": ["org.kde.dolphin", "kitty", "firefox"] },
+  "ai": { "extraModels": [
+    { "api_format": "openai", "name": "NVIDIA: Llama 3.3 70B", "icon": "spark-symbolic",
+      "description": "Online | NVIDIA's hosted models (build.nvidia.com). Free key with an NVIDIA account.",
+      "endpoint": "https://integrate.api.nvidia.com/v1/chat/completions",
+      "model": "meta/llama-3.3-70b-instruct", "requires_key": true, "key_id": "nvidia",
+      "key_get_link": "https://build.nvidia.com/settings/api-keys" }
+  ] }
+}

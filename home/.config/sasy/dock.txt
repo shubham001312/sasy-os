@@ -1,6 +1,0 @@
-# Apps pinned to the dock, left to right. One per line: the name of its .desktop file
-# (see /usr/share/applications). Running apps that are not listed appear after these.
-kitty
-thunar
-chromium
-org.gnome.Software

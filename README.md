@@ -1,16 +1,38 @@
 # sasy-os
 
-Liquid-glass Hyprland desktop for Arch Linux.
+Sasy is the end-4 desktop ([illogical-impulse](https://github.com/end-4/dots-hyprland), GPL-3.0) for
+Hyprland on Arch Linux, plus a small Sasy layer on top.
 
-- `home/` holds the config files, laid out as they sit in your home folder.
-- Update the laptop: `git pull && ./sasy.sh`
+## Install or update
 
-What is in it: the bar, app search, pop-ups, the shortcut guide (Win + /), the dock (`sasy-dock`,
-pinned apps in `~/.config/sasy/dock.txt`) and the Alt + Tab window cards (`sasy-switch`).
+```bash
+cd ~/sasy-os && git pull && ./sasy.sh
+```
 
-Window buttons: run `sasy-setup-bars` once (asks for your password). It installs the official
-hyprbars plugin, which puts a slim bar with minimise, fullscreen and close on every window.
-In fullscreen the bar and dock are covered and a thin strip at the top-right keeps those three buttons.
+- First run: downloads end-4 at a tested version and runs its installer (asks for your password, takes a
+  while). It first runs a normal system update. Space (measured in a test machine): about 7 GB free on
+  the system partition during the install, about 4.5 GB used after it (about 3.7 GB after `--cleanup`);
+  about 350 MB in home (the shell's Python files). Your old config is copied to
+  `~/ii-original-dots-backup` first. Then it adds the Sasy layer.
+- Later runs: only refresh the Sasy layer, unless the end-4 version in `sasy.sh` changed.
+- Log out and back in after the first run. At the login screen do not pick the "UWSM" Hyprland entry
+  (end-4's advice).
 
-`sasy.sh` only copies changed files (old copies are backed up) and restarts the bar.
-First-time setup still uses `sasy-setup-v2.sh` (not in this repo yet).
+## Free space (after the new desktop worked once)
+
+```bash
+./sasy.sh --cleanup
+```
+
+It asks before each part: the old Sasy files, the old programs (waybar, mako, wofi, hyprpaper), build
+tools left over from the install, and the downloaded package files.
+
+## The Sasy layer (`layer/`)
+
+- `layer/hypr/custom/*.lua`, copied to `~/.config/hypr/custom/`: highest refresh rate, no mouse jumps,
+  window buttons.
+- `layer/ii/sasy.json`, merged into `~/.config/illogical-impulse/config.json`: dock on, neutral colours
+  (no yellow), an NVIDIA model for the AI sidebar.
+- Window buttons: run `sasy-setup-bars` once. It installs the hyprbars plugin (minimise, fullscreen and
+  close on every window).
+- `sasy-tidy-apps` hides app entries that cannot open.

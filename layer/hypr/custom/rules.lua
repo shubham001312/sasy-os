@@ -1,0 +1,1 @@
+-- Sasy rules on top of end-4. (Windows open the normal end-4 way: full size, tiled.)

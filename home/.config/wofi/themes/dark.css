@@ -1,8 +1,0 @@
-@define-color fg #ffffff;
-@define-color mut rgba(255, 255, 255, 0.6);
-@define-color glass rgba(28, 30, 38, 0.46);
-@define-color chip rgba(255, 255, 255, 0.1);
-@define-color sel rgba(255, 255, 255, 0.14);
-@define-color selfg #ffffff;
-@define-color line rgba(255, 255, 255, 0.14);
-@define-color accent #0a84ff;
