@@ -53,12 +53,12 @@ HOME = os.path.expanduser("~")
 CARD_W, CARD_H, PER_ROW = 264, 150, 5
 
 COLORS = {
-    "dark": dict(fg="#ffffff", mut="rgba(255,255,255,0.6)", glass="rgba(16,18,30,0.60)",
+    "dark": dict(fg="#ffffff", mut="rgba(255,255,255,0.6)", glass="rgba(28,30,38,0.42)",
                  card="rgba(255,255,255,0.07)", well="rgba(0,0,0,0.30)", line="rgba(255,255,255,0.14)",
-                 accent="#ffb454", ink="#2a1a00"),
+                 accent="#ffffff", ink="#14161f"),
     "light": dict(fg="#14161f", mut="rgba(20,22,31,0.6)", glass="rgba(255,255,255,0.72)",
                   card="rgba(255,255,255,0.6)", well="rgba(20,22,31,0.10)", line="rgba(20,22,31,0.12)",
-                  accent="#f29a2e", ink="#2a1a00"),
+                  accent="#14161f", ink="#ffffff"),
 }
 
 CSS = """
@@ -67,7 +67,7 @@ window { background: transparent; }
 .tray { background: %(glass)s; border: 1px solid %(line)s; border-radius: 28px; padding: 16px; }
 .card { background: %(card)s; border: 2px solid transparent; border-radius: 18px; padding: 8px 8px 9px 8px;
         transition: border-color 0.12s, background 0.12s; }
-.card.picked { border-color: %(accent)s; background: alpha(%(accent)s, 0.16); }
+.card.picked { border-color: alpha(%(accent)s, 0.55); background: alpha(%(accent)s, 0.12); }
 .well { background: %(well)s; border-radius: 12px; }
 .name { color: %(fg)s; font-weight: 600; }
 .card:not(.picked) .name { color: %(mut)s; font-weight: 500; }

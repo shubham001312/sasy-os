@@ -1,4 +1,4 @@
-"""The Sasy look: liquid glass, amber accent, Inter. Every app takes its colours and base CSS from here."""
+"""The Sasy look: neutral liquid glass, one blue for controls, Inter. Every app takes its colours and base CSS from here."""
 import os
 
 import gi
@@ -12,18 +12,18 @@ THEME_FILE = os.path.join(os.path.expanduser("~"), ".config", "sasy", "theme")
 COLORS = {
     "dark": dict(
         fg="#ffffff", mut="rgba(255,255,255,0.62)", dim="rgba(255,255,255,0.28)",
-        glass="rgba(16,18,30,0.62)",        # see-through surfaces that Hyprland blurs (layer-shell)
+        glass="rgba(28,30,38,0.40)",        # see-through surfaces that Hyprland blurs (layer-shell)
         solid="#12141f", raised="#1b1e2c",  # normal app windows: page and cards
         chip="rgba(255,255,255,0.10)", chip_hi="rgba(255,255,255,0.18)",
-        line="rgba(255,255,255,0.14)", hi="rgba(255,255,255,0.22)", edge="rgba(0,0,0,0.45)",
-        accent="#ffb454", accent_text="#ffc67a", ink="#2a1a00", ok="#7de3c3", warn="#ff8fa3", danger="#e5484d"),
+        line="rgba(255,255,255,0.18)", hi="rgba(255,255,255,0.38)", edge="rgba(0,0,0,0.45)",
+        accent="#0a84ff", accent_text="#6cb6ff", ink="#ffffff", ok="#7de3c3", warn="#ff8fa3", danger="#e5484d"),
     "light": dict(
         fg="#14161f", mut="rgba(20,22,31,0.62)", dim="rgba(20,22,31,0.24)",
-        glass="rgba(255,255,255,0.74)",
+        glass="rgba(255,255,255,0.46)",
         solid="#f3f4f8", raised="#ffffff",
         chip="rgba(20,22,31,0.07)", chip_hi="rgba(20,22,31,0.13)",
         line="rgba(20,22,31,0.13)", hi="rgba(255,255,255,0.95)", edge="rgba(20,22,31,0.28)",
-        accent="#f29a2e", accent_text="#8a4a00", ink="#2a1a00", ok="#0b6b4f", warn="#b3261e", danger="#c62f35"),
+        accent="#007aff", accent_text="#0062cc", ink="#ffffff", ok="#0b6b4f", warn="#b3261e", danger="#c62f35"),
 }
 
 # Shared classes. Add your own CSS after this; use %(name)s for the colours above.

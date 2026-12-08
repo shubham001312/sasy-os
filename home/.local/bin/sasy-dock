@@ -23,12 +23,12 @@ THEME = os.path.join(HOME, ".config", "sasy", "theme")
 ICON = 40
 
 COLORS = {
-    "dark": dict(fg="#ffffff", mut="rgba(255,255,255,0.55)", glass="rgba(14,16,26,0.46)",
-                 chip="rgba(255,255,255,0.12)", line="rgba(255,255,255,0.16)", hi="rgba(255,255,255,0.22)",
-                 accent="#ffb454"),
-    "light": dict(fg="#14161f", mut="rgba(20,22,31,0.5)", glass="rgba(255,255,255,0.55)",
+    "dark": dict(fg="#ffffff", mut="rgba(255,255,255,0.55)", glass="rgba(28,30,38,0.34)",
+                 chip="rgba(255,255,255,0.12)", line="rgba(255,255,255,0.20)", hi="rgba(255,255,255,0.38)",
+                 accent="#ffffff"),
+    "light": dict(fg="#14161f", mut="rgba(20,22,31,0.5)", glass="rgba(255,255,255,0.42)",
                   chip="rgba(20,22,31,0.09)", line="rgba(255,255,255,0.85)", hi="rgba(255,255,255,0.95)",
-                  accent="#f29a2e"),
+                  accent="#14161f"),
 }
 
 CSS = """

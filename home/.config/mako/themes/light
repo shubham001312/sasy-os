@@ -12,7 +12,7 @@ format=<b>%s</b>\n%b
 background-color=#FFFFFFB8
 text-color=#14161FFF
 border-color=#FFFFFFE0
-progress-color=over #F29A2E80
+progress-color=over #14161F40
 
 [app-name=sasy-osd]
 anchor=bottom-center

@@ -27,10 +27,10 @@ COLUMNS = 3
 COLORS = {
     "dark": dict(fg="#ffffff", mut="rgba(255,255,255,0.62)", glass="rgba(16,18,30,0.66)",
                  chip="rgba(255,255,255,0.10)", line="rgba(255,255,255,0.14)", edge="rgba(0,0,0,0.45)",
-                 accent="#ffb454", ink="#2a1a00", wintext="#ffc67a"),
+                 accent="#ffffff", ink="#14161f", wintext="#ffffff"),
     "light": dict(fg="#14161f", mut="rgba(20,22,31,0.62)", glass="rgba(255,255,255,0.78)",
                   chip="rgba(255,255,255,0.85)", line="rgba(20,22,31,0.14)", edge="rgba(20,22,31,0.28)",
-                  accent="#f29a2e", ink="#2a1a00", wintext="#8a4a00"),
+                  accent="#14161f", ink="#ffffff", wintext="#14161f"),
 }
 
 # Newer laptop keys that GTK 3 has no name for

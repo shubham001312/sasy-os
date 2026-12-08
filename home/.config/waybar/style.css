@@ -51,14 +51,14 @@ tooltip label {
   margin: 6px 0;
   padding: 0;
   border-radius: 15px;
-  background: @accent;
-  color: @ink;
+  background: alpha(@fg, 0.12);
+  color: @fg;
   font-size: 15px;
   font-weight: 800;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 1px 0 @hi, 0 0 0 1px @line;
   transition: background 160ms ease;
 }
-#custom-sasy:hover { background: @fg; }
+#custom-sasy:hover { background: alpha(@fg, 0.22); }
 
 #window {
   color: @fg;
@@ -103,7 +103,7 @@ window#waybar.empty #win {
 #mpris {
   background: @island;
   color: #ffffff;
-  border: 1px solid alpha(@accent, 0.55);
+  border: 1px solid alpha(@fg, 0.18);
   border-radius: 21px;
   padding: 0 18px;
   transition: padding 0.3s cubic-bezier(0.3, 1.3, 0.5, 1);
