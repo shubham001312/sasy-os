@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sasy update: copies the files in home/ into your home folder and restarts the bar.
-# Run from the repo:  git pull && ./update.sh
+# Sasy (sasy.sh): copies the files in home/ into your home folder and restarts the bar.
+# Run from the repo:  git pull && ./sasy.sh
 # It installs no packages and deletes nothing. Files it replaces are saved first.
 set -eu
 cd "$(dirname "$0")"

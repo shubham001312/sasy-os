@@ -441,7 +441,7 @@ class Dock(Gtk.Window):
 
 
 def already_running():
-    """Only one dock: a second start (login plus update.sh, say) just leaves."""
+    """Only one dock: a second start (login plus sasy.sh, say) just leaves."""
     path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "sasy-dock.pid")
     try:
         pid = int(open(path).read().strip())

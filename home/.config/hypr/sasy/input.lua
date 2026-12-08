@@ -14,6 +14,11 @@ hl.config({
             disable_while_typing = true,
         },
     },
+    -- The pointer stays where you put it: focusing a window (dock, Alt + Tab, keys) never moves the mouse.
+    cursor = {
+        no_warps = true,
+        persistent_warps = false,
+    },
 })
 
 -- Three-finger swipe left/right switches workspace.
