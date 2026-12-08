@@ -10,4 +10,5 @@ require("sasy/input")      -- keyboard, touchpad, gestures
 require("sasy/binds")      -- window and workspace shortcuts
 require("sasy/fnkeys")     -- Fn row: volume, brightness, keyboard light, performance
 require("sasy/rules")      -- blur and animation rules for bar, launcher, notifications
+require("sasy/bars")       -- title bar with buttons on every window (hyprbars plugin)
 require("sasy/autostart")  -- programs started with Hyprland

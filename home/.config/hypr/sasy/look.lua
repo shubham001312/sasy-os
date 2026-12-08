@@ -15,9 +15,10 @@ hl.config({
         border_size      = 1,
         resize_on_border = true,
         layout           = "dwindle",
+        -- No coloured frame: one hairline the same for every window, just enough to separate glass from glass.
         col = {
-            active_border   = { colors = { "rgba(ffb454ee)", "rgba(ff7a59ee)" }, angle = 45 },
-            inactive_border = dark and "rgba(ffffff26)" or "rgba(ffffffcc)",
+            active_border   = dark and "rgba(ffffff24)" or "rgba(0000001a)",
+            inactive_border = dark and "rgba(ffffff14)" or "rgba(00000010)",
         },
     },
 
@@ -39,12 +40,18 @@ hl.config({
             color        = dark and 0x73000000 or 0x40465a8c,
         },
 
+        -- Liquid glass: a wide soft blur that keeps the colour of what is behind it (vibrancy),
+        -- with a little grain so it reads as frosted glass, not as a grey smear.
         blur = {
-            enabled  = true,
-            size     = 6,
-            passes   = 2,
-            noise    = 0.02,
-            vibrancy = 0.2,
+            enabled           = true,
+            size              = 8,
+            passes            = 3,
+            noise             = 0.018,
+            contrast          = 0.95,
+            brightness        = 0.9,
+            vibrancy          = 0.32,
+            vibrancy_darkness = 0.2,
+            popups            = true,
             variant  = "kawase", -- fast blur. SUPER + SHIFT + G cycles heavier glass styles
         },
 

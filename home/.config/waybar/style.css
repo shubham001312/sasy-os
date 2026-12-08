@@ -19,10 +19,12 @@ window#waybar {
 .modules-left,
 #status,
 #win {
-  background: @glass;
+  background-color: @glass;
+  /* liquid glass: a bright rim at the top, a soft sheen fading down, a faint dark rim at the bottom */
+  background-image: linear-gradient(to bottom, alpha(@fg, 0.10), alpha(@fg, 0.02) 55%, alpha(@fg, 0.0));
   border: 1px solid @line;
   border-radius: 21px;
-  box-shadow: inset 0 1px 0 @hi;
+  box-shadow: inset 0 1px 0 @hi, inset 0 -1px 0 alpha(black, 0.12);
 }
 
 .modules-left { padding: 0 8px; }

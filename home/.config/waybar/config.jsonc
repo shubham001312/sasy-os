@@ -11,7 +11,7 @@
 
   "modules-left": ["custom/sasy", "hyprland/window"],
   "modules-center": ["mpris"],
-  "modules-right": ["group/status", "group/win"],
+  "modules-right": ["group/status"],
 
   // The two pills on the right. Reorder or remove names to change what shows.
   "group/status": {

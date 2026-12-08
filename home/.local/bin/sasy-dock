@@ -292,6 +292,21 @@ class Dock(Gtk.Window):
         return True
 
 
+def already_running():
+    """Only one dock: a second start (login plus update.sh, say) just leaves."""
+    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "sasy-dock.pid")
+    try:
+        pid = int(open(path).read().strip())
+        if pid != os.getpid() and b"sasy-dock" in open("/proc/%d/cmdline" % pid, "rb").read():
+            return True
+    except (OSError, ValueError):
+        pass
+    with open(path, "w") as f:
+        f.write(str(os.getpid()))
+    return False
+
+
 if __name__ == "__main__":
-    Dock().show_all()
-    Gtk.main()
+    if not already_running():
+        Dock().show_all()
+        Gtk.main()

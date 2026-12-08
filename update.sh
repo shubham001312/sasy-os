@@ -47,3 +47,6 @@ if [ "$n" -gt 0 ] && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
   fi
 fi
 echo "done: $n file(s) updated"
+if command -v hyprpm >/dev/null && ! hyprpm list 2>/dev/null | grep -q hyprbars; then
+  echo "tip: run  sasy-setup-bars  once to put minimise, fullscreen and close on every window"
+fi

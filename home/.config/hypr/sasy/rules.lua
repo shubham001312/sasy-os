@@ -5,6 +5,7 @@ hl.layer_rule({ name = "panel-glass",    match = { namespace = "sasy-panel" },  
 hl.layer_rule({ name = "keys-glass",     match = { namespace = "sasy-keys" },     blur = true, ignore_alpha = 0.1, dim_around = true, animation = "popin 92%" })
 hl.layer_rule({ name = "dock-glass",     match = { namespace = "sasy-dock" },     blur = true, ignore_alpha = 0.1, animation = "slide" })
 hl.layer_rule({ name = "switch-glass",   match = { namespace = "sasy-switch" },   blur = true, ignore_alpha = 0.1, dim_around = true, animation = "popin 94%" })
+hl.layer_rule({ name = "fullbar-glass",  match = { namespace = "sasy-fullbar" },  blur = true, ignore_alpha = 0.1, animation = "fade" })
 hl.layer_rule({ name = "notify-glass",   match = { namespace = "notifications" }, blur = true, ignore_alpha = 0.1, animation = "slide" })
 
 hl.window_rule({
