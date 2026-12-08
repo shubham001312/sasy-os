@@ -1,0 +1,14 @@
+[Unit]
+Description=Sasy shell (bar, dock, island, control centre)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/qs -c sasy-shell
+Restart=on-failure
+RestartSec=2
+# apps started from the dock and start menu get your normal session environment, plus ~/.local/bin
+Environment=PATH=%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl
+
+[Install]
+WantedBy=graphical-session.target

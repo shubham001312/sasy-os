@@ -1,0 +1,100 @@
+#!/bin/sh
+# sasy-ap0 start|stop: the Sasy hotspot, next to the Wi-Fi you are on (like Windows).
+# Run by sasy-hotspot through sudo (no password, see ./sasy-root.sh hotspot).
+# The card allows one Wi-Fi connection plus one access point on the same channel, so this adds a second
+# interface "ap0" in access-point mode and runs hostapd on it (NetworkManager cannot: it needs a second
+# normal interface, which the card refuses: "Device or resource busy", tested 8 Dec 2026).
+# dnsmasq hands out addresses (192.168.77.x) and nftables shares the internet.
+# Name and password come from the user's ~/.config/sasy/hotspot.conf (never from the command line,
+# so they are not written to the system log).
+set -eu
+RUN=/run/sasy-hotspot
+NET=192.168.77
+U="${SUDO_USER:-}"
+[ -n "$U" ] || { echo "run this through sudo"; exit 1; }
+CONF="$(getent passwd "$U" | cut -d: -f6)/.config/sasy/hotspot.conf"
+
+stop() {
+  for p in hostapd dnsmasq; do
+    [ -f "$RUN/$p.pid" ] && kill "$(cat "$RUN/$p.pid")" 2>/dev/null || true
+  done
+  nft delete table ip sasy_hotspot 2>/dev/null || true
+  [ -f "$RUN/ip_forward" ] && sysctl -qw net.ipv4.ip_forward="$(cat "$RUN/ip_forward")" || true
+  if iw dev ap0 info >/dev/null 2>&1; then iw dev ap0 del; fi
+  rm -rf "$RUN"
+}
+
+case "${1:-}" in
+stop) stop; echo off ;;
+start)
+  stop
+  [ -f "$CONF" ] || { echo "No hotspot settings yet"; exit 1; }
+  ssid=$(sed -n 's/^ssid=//p' "$CONF" | head -n 1)
+  pass=$(sed -n 's/^password=//p' "$CONF" | head -n 1)
+  printf '%s' "$ssid" | grep -qx '[[:print:]]\{1,32\}' || { echo "Hotspot name must be 1-32 normal characters"; exit 1; }
+  printf '%s' "$pass" | grep -qx '[[:print:]]\{8,63\}' || { echo "Password must be 8-63 normal characters"; exit 1; }
+  dev=$(iw dev | awk '$1=="Interface" && $2!="ap0" {print $2; exit}')
+  [ -n "$dev" ] || { echo "No Wi-Fi card found"; exit 1; }
+  ch=$(iw dev "$dev" info | awk '$1=="channel" {print $2; exit}')
+  [ -n "$ch" ] || ch=6                                    # not on Wi-Fi: any channel works
+  if [ "$ch" -ge 52 ] && [ "$ch" -le 144 ]; then
+    echo "Your Wi-Fi uses radar channel $ch, where a hotspot is not allowed"; exit 3
+  fi
+  if [ "$ch" -gt 14 ]; then mode=a; else mode=g; fi
+  country=$(iw reg get | awk '/^country/ {sub(":", "", $2); print $2; exit}')
+
+  mkdir -p "$RUN"; chmod 755 "$RUN"
+  trap 'stop' EXIT                                        # any failure from here: undo everything
+  iw dev "$dev" interface add ap0 type __ap
+  mac=$(cat "/sys/class/net/$dev/address")
+  b=$(( 0x${mac%%:*} | 0x02 ))
+  [ "$(printf %02x "$b")" = "${mac%%:*}" ] && b=$(( b ^ 0x04 ))
+  ip link set ap0 address "$(printf %02x "$b"):${mac#*:}"
+  nmcli dev set ap0 managed no >/dev/null 2>&1 || true   # hostapd runs it, not NetworkManager
+
+  umask 077
+  {
+    echo "interface=ap0"
+    echo "driver=nl80211"
+    echo "ssid=$ssid"
+    echo "hw_mode=$mode"
+    echo "channel=$ch"
+    [ -n "$country" ] && [ "$country" != 00 ] && echo "country_code=$country"
+    echo "ieee80211n=1"
+    echo "wmm_enabled=1"
+    echo "auth_algs=1"
+    echo "wpa=2"
+    echo "wpa_key_mgmt=WPA-PSK"
+    echo "rsn_pairwise=CCMP"
+    echo "wpa_passphrase=$pass"
+  } > "$RUN/hostapd.conf"
+  umask 022
+  if ! hostapd -B -P "$RUN/hostapd.pid" "$RUN/hostapd.conf" > "$RUN/hostapd.log" 2>&1; then
+    grep -iE 'fail|error|could not|not allowed' "$RUN/hostapd.log" | grep -v passphrase | tail -n 3
+    exit 1
+  fi
+  ip addr add "$NET.1/24" dev ap0 2>/dev/null || true
+  dnsmasq --conf-file=/dev/null --interface=ap0 --bind-interfaces --except-interface=lo \
+    --dhcp-range="$NET.10,$NET.100,255.255.255.0,12h" --dhcp-option=option:router,"$NET.1" \
+    --dhcp-option=option:dns-server,"$NET.1" --pid-file="$RUN/dnsmasq.pid" --dhcp-leasefile="$RUN/leases"
+  sysctl -n net.ipv4.ip_forward > "$RUN/ip_forward"
+  sysctl -qw net.ipv4.ip_forward=1
+  # share the internet (chain names must not be nftables words: "fwd" broke the first version)
+  nft -f - <<NFT
+table ip sasy_hotspot {
+  chain hotspot_nat {
+    type nat hook postrouting priority srcnat;
+    ip saddr $NET.0/24 oifname != "ap0" masquerade
+  }
+  chain hotspot_forward {
+    type filter hook forward priority filter;
+    iifname "ap0" accept
+    oifname "ap0" ct state established,related accept
+  }
+}
+NFT
+  trap - EXIT
+  echo on
+  ;;
+*) echo "usage: sasy-ap0 start|stop"; exit 2 ;;
+esac

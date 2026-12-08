@@ -21,6 +21,35 @@ JUNK = {
     "jconsole", "jshell", "electron", "uuctl", "org.freedesktop.IBus.Setup", "ibus-setup", "xgps", "xgpsspeed",
     "kitty-open", "nm-applet", "xdg-desktop-portal-gtk", "org.freedesktop.Xwayland", "Xwayland",
     "xwaylandvideobridge", "polkit-gnome-authentication-agent-1", "gcr-prompter",
+    # developer tools and second copies that only crowd Launchpad
+    "assistant", "linguist", "designer", "qdbusviewer", "cmake-gui", "xfce4-about", "thunar-bulk-rename",
+    "thunar-settings", "kdesystemsettings", "pavucontrol-qt",
+}
+
+
+# Clean, Mac-style names in Launchpad, search and the dock. A copy of the entry with the new name goes into
+# ~/.local/share/applications (marked X-Sasy-Rename); the system file is not touched.
+RENAME_MARK = "X-Sasy-Rename"
+RENAMES = {
+    "kitty": "Terminal",
+    "org.kde.dolphin": "Files",
+    "org.pulseaudio.pavucontrol": "Sound",
+    "org.kde.kcalc": "Calculator",
+    "org.kde.kate": "Text Editor",
+    "org.kde.gwenview": "Photos",
+    "org.kde.okular": "Preview",
+    "org.kde.ark": "Archive Utility",
+    "mpv": "Videos",
+    "com.obsproject.Studio": "Screen Recorder",
+    "code-oss": "VS Code",
+    "re.fossplant.songrec": "Song Finder",
+    "org.kde.discover": "App Store",
+    "org.kde.kamoso": "Camera",
+    "com.usebottles.bottles": "Windows Apps",
+    "org.kde.filelight": "Disk Usage",
+    "nvidia-settings": "NVIDIA Settings",
+    "btop": "Activity Monitor",
+    "nvtop": "GPU Monitor",
 }
 
 
@@ -41,14 +70,18 @@ def read(path):
 
 
 def program(command):
-    """The program an Exec= line starts, skipping env VAR=x prefixes."""
+    """The program an Exec= line starts, skipping env, its options and VAR=x prefixes."""
     try:
         words = shlex.split(command)
     except ValueError:
         words = command.split()
-    while words and (words[0] == "env" or ("=" in words[0] and not words[0].startswith("/"))):
-        words.pop(0)
-    return words[0] if words else ""
+    while words:
+        word = words.pop(0)
+        if word in ("-u", "--unset", "-C", "--chdir") and words:
+            words.pop(0)  # the option's value
+        elif not (word == "env" or word.startswith("-") or ("=" in word and not word.startswith("/"))):
+            return word
+    return ""
 
 
 def found(name):
@@ -116,6 +149,59 @@ def hidden_copy(path):
     return "".join(out)
 
 
+def renamed_copy(path, name):
+    """The whole original entry with Name= (and its translations) set to the Sasy name, plus our mark."""
+    out, main_section = [], False
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            head = line.strip()
+            if head.startswith("["):
+                main_section = head == "[Desktop Entry]"
+                out.append(line if line.endswith("\n") else line + "\n")
+                if main_section:
+                    out.append("Name=%s\n%s=true\n" % (name, RENAME_MARK))
+                continue
+            key = head.split("=", 1)[0].strip()
+            if main_section and (key == "Name" or key.startswith("Name[") or key == RENAME_MARK):
+                continue
+            out.append(line if line.endswith("\n") else line + "\n")
+    return "".join(out)
+
+
+def rename(dry):
+    """Write or refresh the renamed copies; drop copies whose app is gone or no longer in RENAMES."""
+    done = []
+    for path in glob.glob(os.path.join(OWN, "*.desktop")):
+        entry = read(path) or {}
+        if entry.get(RENAME_MARK) != "true":
+            continue
+        app_id = os.path.basename(path)[:-len(".desktop")]
+        if app_id not in RENAMES or system_entry(app_id) is None:
+            if not dry:
+                os.remove(path)
+    for app_id, name in RENAMES.items():
+        own = os.path.join(OWN, app_id + ".desktop")
+        mine = read(own) if os.path.exists(own) else None
+        if mine is not None and mine.get(RENAME_MARK) != "true":
+            continue  # a file he made himself (or a hidden copy): leave it
+        src = None
+        for directory in data_dirs():
+            p = os.path.join(directory, app_id + ".desktop")
+            if os.path.exists(p):
+                src = p
+                break
+        if src is None or not visible(read(src) or {}):
+            continue
+        text = renamed_copy(src, name)
+        if mine is None or open(own, encoding="utf-8", errors="replace").read() != text:
+            done.append((app_id, name))
+            if not dry:
+                os.makedirs(OWN, exist_ok=True)
+                with open(own, "w") as f:
+                    f.write(text)
+    return done
+
+
 def main():
     dry = "--list" in sys.argv[1:]
     hidden, shown = [], []
@@ -145,5 +231,7 @@ def main():
         print("%s %s: %s" % ("would hide" if dry else "hidden", name, why))
     for app_id in shown:
         print("%s %s again" % ("would show" if dry else "showing", app_id))
+    for app_id, name in rename(dry):
+        print("%s %s as %s" % ("would name" if dry else "named", app_id, name))
     if not hidden and not shown:
         print("app search is already tidy")

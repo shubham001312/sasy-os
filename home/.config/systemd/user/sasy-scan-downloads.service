@@ -1,0 +1,6 @@
+[Unit]
+Description=Sasy: virus scan of new downloads
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/sasy-scan downloads

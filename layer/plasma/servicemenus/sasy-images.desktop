@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Service
+Name=Sasy picture actions
+MimeType=image/png;image/jpeg;image/webp;image/avif;image/heif;image/bmp;image/tiff;
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+Actions=wallpaper;
+X-KDE-Priority=TopLevel
+
+[Desktop Action wallpaper]
+Name=Set as Wallpaper
+Icon=preferences-desktop-wallpaper
+Exec=plasma-apply-wallpaperimage %f

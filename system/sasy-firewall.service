@@ -1,0 +1,13 @@
+[Unit]
+Description=Sasy firewall (block unasked incoming connections)
+Wants=network-pre.target
+Before=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/sasy-firewall apply
+ExecStop=/usr/bin/nft delete table inet sasy_firewall
+
+[Install]
+WantedBy=multi-user.target

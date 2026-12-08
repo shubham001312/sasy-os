@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Service
+Name=Sasy file actions
+MimeType=application/octet-stream;inode/directory;
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+Actions=quicklook;code;
+X-KDE-Priority=TopLevel
+
+[Desktop Action quicklook]
+Name=Quick Look
+Icon=view-preview
+Exec=qs -c sasy-shell ipc call quicklook open %f
+
+[Desktop Action code]
+Name=Open in VS Code
+Icon=com.visualstudio.code.oss
+Exec=code-oss %F

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Sasy Ad Block: blocks ad and tracker addresses for every app (StevenBlack's hosts list in /etc/hosts),
+# and adds uBlock Origin Lite to Chromium for ads that come from the same address as the page (YouTube).
+# Installed as root to /usr/local/bin; the control-centre toggle runs it through sudo without a password.
+#   sasy-adblock on | off | update | status
+set -eu
+LIST=/opt/sasy/adblock/hosts
+URL=https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts
+POLICY=/etc/chromium/policies/managed/sasy-adblock.json
+UBOL='ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx'
+BEGIN='# >>> sasy-adblock (written by sasy-adblock, do not edit) >>>'
+END='# <<< sasy-adblock <<<'
+
+is_on() { grep -qF "$BEGIN" /etc/hosts; }
+strip() { sed -i '/^# >>> sasy-adblock /,/^# <<< sasy-adblock <<<$/d' /etc/hosts; }
+update() {
+  mkdir -p "$(dirname "$LIST")"
+  tmp="$(mktemp)"
+  curl -fsSL --max-time 60 "$URL" -o "$tmp"
+  # keep only plain "0.0.0.0 name" lines, so nothing else from the download reaches /etc/hosts
+  grep -E '^0\.0\.0\.0 [A-Za-z0-9._-]+$' "$tmp" | grep -v '^0\.0\.0\.0 0\.0\.0\.0$' > "$tmp.clean"
+  [ "$(wc -l < "$tmp.clean")" -gt 10000 ] || { echo "the list looks wrong, kept the old one" >&2; rm -f "$tmp" "$tmp.clean"; exit 1; }
+  mv "$tmp.clean" "$LIST"; chmod 644 "$LIST"; rm -f "$tmp"
+}
+on() {
+  [ -s "$LIST" ] || update
+  strip
+  { echo "$BEGIN"; cat "$LIST"; echo "$END"; } >> /etc/hosts
+  mkdir -p "$(dirname "$POLICY")"
+  printf '{ "ExtensionInstallForcelist": ["%s"] }\n' "$UBOL" > "$POLICY"
+}
+off() { strip; rm -f "$POLICY"; }
+
+[ "$(id -u)" = 0 ] || [ "${1:-status}" = status ] || { echo "run with sudo" >&2; exit 1; }
+case "${1:-status}" in
+  on) on; echo "ad block on ($(wc -l < "$LIST") addresses)";;
+  off) off; echo "ad block off";;
+  update) update; if is_on; then on; fi; echo "list updated";;
+  status) if is_on; then echo on; else echo off; fi;;
+  *) echo "usage: sasy-adblock on|off|update|status" >&2; exit 2;;
+esac

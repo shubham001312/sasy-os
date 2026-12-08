@@ -1,0 +1,12 @@
+[kdeglobals][KDE]
+widgetStyle=Darkly
+
+[kdeglobals][General]
+ColorScheme=MaterialYouDark
+
+[plasmarc][Theme]
+name=default
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze

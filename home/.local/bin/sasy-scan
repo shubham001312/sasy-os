@@ -1,0 +1,67 @@
+#!/bin/sh
+# Sasy virus scan (ClamAV). Results show as notifications (in the Dynamic Island).
+#   sasy-scan downloads        scan files that arrived in ~/Downloads since the last scan (run automatically)
+#   sasy-scan file <paths...>  scan these files or folders now (Files: right-click > Scan for viruses)
+#   sasy-scan weekly           weekly check: apps with known security holes (arch-audit) + the rootkit check's result
+# Infected files are moved to ~/.local/share/sasy/quarantine (nothing is deleted).
+# Light mode: no always-on scanner; clamscan loads the virus list for each scan (about 20 s), then exits.
+set -u
+DATA="$HOME/.local/share/sasy"
+Q="$DATA/quarantine"
+STAMP="$DATA/scan-downloads.stamp"
+say() { notify-send -a "Sasy Security" -i "$1" "$2" "$3" 2>/dev/null || true; }
+have_clam() { command -v clamscan >/dev/null && ls /var/lib/clamav/*.c[lv]d >/dev/null 2>&1; }
+
+scan() {   # scan the paths given; prints the names of infected files; "SCAN-FAILED" if the scanner had an error
+  mkdir -p "$Q"; chmod 700 "$Q"
+  out="$(nice -n 15 ionice -c 3 clamscan --recursive --infected --no-summary --move="$Q" \
+    --max-filesize=2000M --max-scansize=4000M -- "$@" 2>/dev/null)"; rc=$?
+  printf '%s\n' "$out" | sed -n 's/: .* FOUND$//p'
+  [ "$rc" -le 1 ] || echo "SCAN-FAILED"            # clamscan: 0 clean, 1 found, 2 error
+}
+
+case "${1:-}" in
+downloads)
+  have_clam || exit 0
+  D="$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/Downloads")"
+  mkdir -p "$DATA"
+  [ -f "$STAMP" ] || { touch "$STAMP"; exit 0; }            # first run: only files from now on
+  sleep 3                                                    # let a download finish being renamed
+  now="$DATA/scan-downloads.now"; touch "$now"
+  list="$(find "$D" -maxdepth 3 -type f -cnewer "$STAMP" ! -name '*.crdownload' ! -name '*.part' ! -name '*.tmp' 2>/dev/null)"
+  mv -f "$now" "$STAMP"
+  [ -n "$list" ] || exit 0
+  n="$(printf '%s\n' "$list" | wc -l)"
+  # the list as arguments (file names may contain spaces)
+  bad="$(printf '%s\n' "$list" | { set --; while IFS= read -r f; do set -- "$@" "$f"; done; scan "$@"; })"
+  if [ "$bad" = SCAN-FAILED ]; then say dialog-warning "Download scan failed" "The scanner had an error; $n file(s) were NOT checked. Right-click > Scan for Viruses to retry."
+  elif [ -n "$bad" ]; then
+    bad="$(printf '%s\n' "$bad" | grep -v '^SCAN-FAILED$')"
+    say security-low "Threat found in Downloads" "$(printf '%s\n' "$bad" | xargs -d '\n' -n1 basename | head -n 3 | paste -sd', ') moved to quarantine"
+  elif [ "$n" -eq 1 ]; then say security-high "Download is clean" "$(basename "$list")"
+  else say security-high "Downloads are clean" "$n new files scanned"; fi
+  ;;
+file)
+  shift
+  [ $# -gt 0 ] || { echo "usage: sasy-scan file <paths>"; exit 2; }
+  have_clam || { say dialog-warning "Virus scanner not set up" "Run ./sasy-root.sh protect"; exit 1; }
+  say security-medium "Scanning…" "$( [ $# -eq 1 ] && basename "$1" || echo "$# items" )"
+  bad="$(scan "$@")"
+  if [ "$bad" = SCAN-FAILED ]; then say dialog-warning "Scan failed" "The scanner had an error; nothing was checked."
+  elif [ -n "$bad" ]; then bad="$(printf '%s\n' "$bad" | grep -v '^SCAN-FAILED$')"; say security-low "Threat found" "$(printf '%s\n' "$bad" | xargs -d '\n' -n1 basename | head -n 3 | paste -sd', ') moved to quarantine"
+  else say security-high "Clean" "No threats found"; fi
+  ;;
+weekly)
+  if command -v arch-audit >/dev/null; then
+    fix="$(arch-audit -u 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | grep -c . || true)"
+    [ "${fix:-0}" -gt 0 ] && say system-software-update "Security updates ready" "$fix apps have known security holes that an update fixes. Run: sudo pacman -Syu"
+  fi
+  [ -x "$HOME/.local/bin/sasy-hardware" ] && "$HOME/.local/bin/sasy-hardware" --notify     # drivers and firmware
+  if [ -r /var/lib/sasy/rkhunter.status ]; then
+    # shellcheck disable=SC1091
+    . /var/lib/sasy/rkhunter.status
+    [ "${NEW:-0}" -gt 0 ] && say security-low "Rootkit check: $NEW new warnings" "See /var/log/rkhunter.log, or ask Claude to read it"
+  fi
+  ;;
+*) echo "usage: sasy-scan downloads | file <paths...> | weekly"; exit 2 ;;
+esac

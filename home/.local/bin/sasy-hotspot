@@ -1,0 +1,39 @@
+#!/bin/sh
+# Sasy Hotspot: share your Wi-Fi while staying connected to it (like Windows).
+#   sasy-hotspot on | off | status | info
+# The hotspot uses the channel of the Wi-Fi you are on (the card can use only one channel).
+# Needs `./sasy-root.sh hotspot` once (hostapd, dnsmasq and the sasy-ap0 helper).
+# Name and password: ~/.config/sasy/hotspot.conf (only you can read it; made on first use).
+set -u
+CONF="$HOME/.config/sasy/hotspot.conf"
+make_conf() {
+  [ -f "$CONF" ] && return
+  mkdir -p "$(dirname "$CONF")"
+  ( umask 077; printf 'ssid=Sasy Hotspot\npassword=%s\n' "$(tr -dc 'a-km-z2-9' </dev/urandom | head -c 10)" > "$CONF" )
+}
+case "${1:-status}" in
+on)
+  make_conf
+  if ! out=$(sudo -n /usr/local/bin/sasy-ap0 start 2>&1); then
+    case "$out" in
+      *"password is required"*|*"a terminal is required"*) echo "Hotspot is not set up yet: run ./sasy-root.sh hotspot" ;;
+      *) echo "$out" | tail -n 1 ;;
+    esac
+    exit 1
+  fi
+  echo on
+  ;;
+off) sudo -n /usr/local/bin/sasy-ap0 stop >/dev/null 2>&1; echo off ;;
+status)
+  # the hotspot runs as root, so check that its process exists (kill -0 is not allowed on root's processes)
+  if [ -e /sys/class/net/ap0 ] && [ -f /run/sasy-hotspot/hostapd.pid ] && [ -d "/proc/$(cat /run/sasy-hotspot/hostapd.pid)" ]
+  then echo on; else echo off; fi
+  ;;
+info)   # name, password, devices joined (one per line)
+  make_conf
+  sed -n 's/^ssid=//p' "$CONF" | head -n 1
+  sed -n 's/^password=//p' "$CONF" | head -n 1
+  if [ -f /run/sasy-hotspot/leases ]; then grep -c . /run/sasy-hotspot/leases; else echo 0; fi
+  ;;
+*) echo "usage: sasy-hotspot on|off|status|info"; exit 2 ;;
+esac

@@ -1,0 +1,7 @@
+[Unit]
+Description=Sasy: refresh the app list (names, hide entries that cannot open)
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 5
+ExecStart=/usr/bin/python3 %h/.local/bin/sasy-tidy-apps

@@ -1,0 +1,6 @@
+[Unit]
+Description=Sasy: weekly security check (known holes in apps, rootkit result)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/sasy-scan weekly

@@ -1,0 +1,10 @@
+[Unit]
+Description=Sasy: weekly security check
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

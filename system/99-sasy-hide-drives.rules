@@ -1,0 +1,9 @@
+# Sasy: keep the laptop's internal partitions out of Files (Dolphin) and the drive list. They are hidden only,
+# never touched. p2 Microsoft reserved, p3 Windows C: (later the encrypted /home), p4 Windows recovery,
+# p5 ASUS RESTORE, p6 MyASUS, p7 old home (later the spare). USB sticks and other drives still show.
+ENV{ID_PART_ENTRY_UUID}=="b3f78e56-e854-4010-ba17-0c2dfcc3b67f", ENV{UDISKS_IGNORE}="1"
+ENV{ID_PART_ENTRY_UUID}=="5b18ab3c-4419-4ea3-9e2e-c1b44a566109", ENV{UDISKS_IGNORE}="1"
+ENV{ID_PART_ENTRY_UUID}=="29d2fe16-7264-4ff3-b81c-50ab5435b37b", ENV{UDISKS_IGNORE}="1"
+ENV{ID_PART_ENTRY_UUID}=="1dcf8234-90a5-484c-acd9-d31d72b5eba8", ENV{UDISKS_IGNORE}="1"
+ENV{ID_PART_ENTRY_UUID}=="dac5cd64-719c-459c-a54c-093096f1dec6", ENV{UDISKS_IGNORE}="1"
+ENV{ID_PART_ENTRY_UUID}=="483c1cff-b8b8-430f-9dec-ca341a8e96cb", ENV{UDISKS_IGNORE}="1"

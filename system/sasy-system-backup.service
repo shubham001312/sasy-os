@@ -1,0 +1,6 @@
+[Unit]
+Description=Sasy system backup (/etc and the app list, a few MB)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sasy-system-backup

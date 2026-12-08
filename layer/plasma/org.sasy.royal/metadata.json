@@ -1,0 +1,10 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [ { "Name": "Sasy" } ],
+        "Description": "Sasy Royal: deep sapphire, top bar and floating dock",
+        "Id": "org.sasy.royal",
+        "License": "GPLv2+",
+        "Name": "Sasy Royal"
+    }
+}

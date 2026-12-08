@@ -1,0 +1,14 @@
+#!/bin/sh
+# Sasy weekly rootkit check (rkhunter), run as root by sasy-rkhunter.timer. Writes the number of warnings to
+# /var/lib/sasy/rkhunter.status; NEW = warnings above the baseline taken at setup (rkhunter always has a few
+# harmless ones on Arch), so you are only told when something changed.
+set -u
+mkdir -p /var/lib/sasy
+rkhunter --check --skip-keypress --nocolors --report-warnings-only > /var/lib/sasy/rkhunter.last 2>&1 || true
+count=$(grep -c '^Warning' /var/lib/sasy/rkhunter.last || true)
+base=/var/lib/sasy/rkhunter.baseline
+[ "${1:-}" = baseline ] && echo "$count" > "$base"
+[ -f "$base" ] || echo "$count" > "$base"
+new=$(( count - $(cat "$base") )); [ "$new" -gt 0 ] || new=0
+printf 'WARNINGS=%s\nNEW=%s\nCHECKED=%s\n' "$count" "$new" "$(date +%F)" > /var/lib/sasy/rkhunter.status
+chmod 644 /var/lib/sasy/rkhunter.status

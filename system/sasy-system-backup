@@ -1,0 +1,20 @@
+#!/bin/sh
+# Sasy system backup (small): your system settings (/etc) and the list of installed apps, once a day, so the
+# OS partition can be rebuilt exactly after a bad update. /etc holds password hashes and saved Wi-Fi passwords,
+# so the archives are root-only (mode 600) in /var/lib/sasy/system-backup, never in the home folder.
+# Only the app lists (no secrets) are also copied to ~/.local/share/sasy/system-backup. Last 7 kept.
+# Run by sasy-system-backup.timer (installed by ./sasy-root.sh backup).
+set -eu
+umask 077
+DIR=/var/lib/sasy/system-backup
+mkdir -p "$DIR"; chmod 700 /var/lib/sasy/system-backup
+day=$(date +%Y-%m-%d)
+tar --zstd -cf "$DIR/etc-$day.tar.zst" -C / etc 2>/dev/null || true
+pacman -Qqe > "$DIR/apps-$day.txt"
+pacman -Qqem > "$DIR/apps-aur-$day.txt" || true
+for pat in 'etc-*.tar.zst' 'apps-[0-9]*.txt' 'apps-aur-*.txt'; do
+  ls -1t "$DIR"/$pat 2>/dev/null | tail -n +8 | xargs -r rm -f
+done
+# the app lists only, for the user (written as the user, so nothing root-owned follows a link in the home)
+U=$(getent passwd 1000 | cut -d: -f1)
+[ -n "$U" ] && runuser -u "$U" -- sh -c 'd="$HOME/.local/share/sasy/system-backup"; mkdir -p "$d" && rm -f "$d"/etc-*.tar.zst && cat > "$d/apps.txt"' < "$DIR/apps-$day.txt" || true

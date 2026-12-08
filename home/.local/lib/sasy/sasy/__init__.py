@@ -1,8 +1,6 @@
-"""Sasy desktop: shared code for every Sasy app.
+"""Sasy desktop: shared code for Sasy's small helper apps.
 
-  sasy.ui     look (colours, CSS, window helpers)
-  sasy.hypr   talk to Hyprland
-  sasy.store  read and write settings
+  sasy.apps.tidyapps   tidy the app list (friendly names, hide duplicates)
 
 Apps live in sasy/apps/<name>.py and are started by a small launcher in ~/.local/bin.
 """

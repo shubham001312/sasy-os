@@ -1,0 +1,116 @@
+#!/bin/sh
+# Sasy firewall: blocks unasked connections coming IN; everything going out is always allowed.
+#   sasy-firewall apply                 load the rules for the current mode
+#   sasy-firewall status                mode, current network, trusted?, extra ports
+#   sasy-firewall home|public           mark the network you are on as Home (trusted) or Public, and apply
+#   sasy-firewall auto                  (NetworkManager, on connect/disconnect) Home only if every active network is Home
+#   sasy-firewall allow <port> | deny <port>   extra ports, Home networks only, own Wi-Fi devices only
+#   sasy-firewall off-for <minutes>     let everything in for 1-120 minutes, then back by itself
+# Settings: /etc/sasy/firewall.conf. Run as root (sudo -n works without a password, see sasy-root.sh firewall).
+set -eu
+CONF=/etc/sasy/firewall.conf
+RULES=/run/sasy-firewall.nft
+[ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
+mkdir -p /etc/sasy
+[ -f "$CONF" ] || printf 'MODE=public\nTRUSTED=""\nPORTS=""\n' > "$CONF"
+# shellcheck disable=SC1090
+. "$CONF"
+save() { printf 'MODE=%s\nTRUSTED="%s"\nPORTS="%s"\n' "$MODE" "$TRUSTED" "$PORTS" > "$CONF"; }
+is_port() { printf '%s' "$1" | grep -Eqx '[0-9]{1,5}' && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]; }
+active_uuids() {   # every network you are on now: cable and Wi-Fi (not the hotspot, VPN or loopback)
+  nmcli -t -f UUID,TYPE,DEVICE connection show --active 2>/dev/null \
+    | awk -F: '$2 ~ /wireless|ethernet/ && $3 != "ap0" {print $1}'
+}
+trusted() { case " $TRUSTED " in *" $1 "*) return 0 ;; esac; return 1; }
+# Home only when every network you are on is one you marked as Home; one unknown network makes it Public
+mode_now() {
+  m=home; n=0
+  for u in $(active_uuids); do n=$((n + 1)); trusted "$u" || m=public; done
+  [ "$n" -gt 0 ] || m=public
+  echo "$m"
+}
+
+write_rules() {
+  LAN4="10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16"
+  LAN6="fe80::/10, fc00::/7"
+  {
+    echo "table inet sasy_firewall"
+    echo "delete table inet sasy_firewall"
+    echo "table inet sasy_firewall {"
+    echo "  chain input {"
+    echo "    type filter hook input priority filter; policy drop;"
+    echo "    ct state established,related accept"
+    echo "    ct state invalid drop"
+    echo "    iif \"lo\" accept"
+    echo "    meta l4proto ipv6-icmp accept                    # IPv6 needs these to work"
+    echo "    icmp type echo-request limit rate 5/second accept"
+    echo "    icmp type { destination-unreachable, time-exceeded, parameter-problem } accept"
+    echo "    udp dport 68 accept                               # Wi-Fi gives you an address (DHCP)"
+    echo "    udp dport 546 accept                              # DHCPv6"
+    echo "    tcp dport 1714-1764 accept                        # KDE Connect (paired devices only)"
+    echo "    udp dport 1714-1764 accept"
+    echo "    iifname \"ap0\" udp dport { 53, 67 } accept        # your hotspot's phones"
+    echo "    iifname \"ap0\" tcp dport 53 accept"
+    if [ "$MODE" = home ] || [ "$MODE" = open ]; then
+      echo "    # ---- Home network extras, only from devices on your own network"
+      echo "    udp dport 5353 accept                             # printers, casting (mDNS)"
+      echo "    ip saddr { $LAN4 } udp dport 1900 accept          # casting discovery (SSDP)"
+      echo "    ip saddr { $LAN4 } tcp dport { 3000, 5173, 8000, 8080 } accept    # dev servers"
+      echo "    ip6 saddr { $LAN6 } tcp dport { 3000, 5173, 8000, 8080 } accept"
+      echo "    ip saddr { $LAN4 } udp dport 27031-27036 accept   # Steam Remote Play"
+      echo "    ip saddr { $LAN4 } tcp dport { 27036, 27037 } accept"
+      echo "    ip saddr { $LAN4 } tcp dport 27015-27030 accept   # LAN games"
+      echo "    ip saddr { $LAN4 } udp dport 27015-27030 accept"
+      for p in $PORTS; do
+        echo "    ip saddr { $LAN4 } tcp dport $p accept           # your own port"
+        echo "    ip saddr { $LAN4 } udp dport $p accept"
+        echo "    ip6 saddr { $LAN6 } tcp dport $p accept"
+      done
+    fi
+    if [ "$MODE" = open ]; then
+      echo "    accept                                            # paused for a while (sasy-firewall off-for)"
+    fi
+    echo "    limit rate 6/minute log prefix \"sasy-firewall blocked: \" level info"
+    echo "  }"
+    echo "}"
+  } > "$RULES"
+  nft -f "$RULES"
+}
+
+case "${1:-status}" in
+apply) MODE="$(mode_now)"; save; write_rules; echo "$MODE" ;;
+status)
+  names=""
+  for u in $(active_uuids); do
+    n="$(nmcli -t -f NAME,UUID connection show --active 2>/dev/null | awk -F: -v u="$u" '$2==u {print $1}')"
+    if trusted "$u"; then names="$names$n (Home), "; else names="$names$n (Public), "; fi
+  done
+  echo "mode=$MODE"; echo "network=${names%, }"; echo "ports=$PORTS"
+  if nft list table inet sasy_firewall >/dev/null 2>&1; then echo "active=yes"; else echo "active=no"; fi
+  ;;
+home|public)
+  # applies to every network you are on right now (cable and Wi-Fi)
+  for u in $(active_uuids); do
+    TRUSTED="$(printf '%s\n' $TRUSTED | grep -vx "$u" | tr '\n' ' ' | sed 's/ *$//')"
+    [ "$1" = home ] && TRUSTED="$(echo "$TRUSTED $u" | sed 's/^ *//')"
+  done
+  MODE="$1"; save; write_rules; echo "$MODE"
+  ;;
+auto)
+  MODE="$(mode_now)"; save; write_rules; echo "$MODE"
+  ;;
+allow|deny)
+  is_port "${2:-}" || { echo "port must be 1-65535"; exit 2; }
+  PORTS="$(printf '%s\n' $PORTS | grep -vx "$2" | tr '\n' ' ' | sed 's/ *$//')"
+  [ "$1" = allow ] && PORTS="$(echo "$PORTS $2" | sed 's/^ *//')"
+  save; write_rules; echo "ports=$PORTS"
+  ;;
+off-for)
+  m="${2:-}"; printf '%s' "$m" | grep -Eqx '[0-9]{1,3}' && [ "$m" -ge 1 ] && [ "$m" -le 120 ] || { echo "1-120 minutes"; exit 2; }
+  MODE=open; write_rules
+  systemctl stop sasy-firewall-resume.timer 2>/dev/null || true
+  systemd-run --on-active="${m}m" --unit=sasy-firewall-resume --collect /usr/local/bin/sasy-firewall auto >/dev/null 2>&1 || true
+  echo "open for $m minutes"
+  ;;
+*) echo "usage: sasy-firewall apply|status|home|public|allow <port>|deny <port>|off-for <minutes>"; exit 2 ;;
+esac

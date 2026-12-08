@@ -1,0 +1,58 @@
+#!/bin/sh
+# Sasy hardware and driver check.
+#   sasy-hardware            full report (start menu: "Check Hardware & Drivers")
+#   sasy-hardware --notify   quiet weekly check: a notification only if something needs you
+set -u
+quiet=no; [ "${1:-}" = "--notify" ] && quiet=yes
+problems=""; n_ok=0
+ok()   { n_ok=$((n_ok + 1)); [ $quiet = yes ] || printf '  \033[32m✓\033[0m %s\n' "$1"; }
+bad()  { problems="$problems$1; "; [ $quiet = yes ] || printf '  \033[31m✗\033[0m %s\n      → %s\n' "$1" "$2"; }
+info() { [ $quiet = yes ] || printf '  · %s\n' "$1"; }
+[ $quiet = yes ] || printf '\nSasy hardware and drivers\n\n'
+
+# graphics
+if v=$(nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>/dev/null) && [ -n "$v" ]; then ok "Graphics: $v"
+else bad "Graphics driver is not running" "./sasy-root.sh drivers"; fi
+if command -v vainfo >/dev/null; then
+  if [ "$(vainfo 2>/dev/null | grep -c VAProfile)" -gt 0 ]; then ok "Video decoding on the GPU"; else bad "Videos are not decoded on the GPU" "./sasy-root.sh hardware"; fi
+fi
+# camera
+if ls /dev/video0 >/dev/null 2>&1; then
+  ok "Camera: $(cat /sys/class/video4linux/video0/name 2>/dev/null)"
+  command -v kamoso >/dev/null || command -v snapshot >/dev/null || bad "No camera app installed" "./sasy-root.sh hardware"
+else info "No camera found"; fi
+# sound
+wpctl inspect @DEFAULT_AUDIO_SINK@ >/dev/null 2>&1 && ok "Speakers / headphones" || bad "No sound output" "check Sound in the control centre"
+wpctl inspect @DEFAULT_AUDIO_SOURCE@ >/dev/null 2>&1 && ok "Microphone" || bad "No microphone" "check Sound in the control centre"
+# wifi and bluetooth
+if w=$(iw dev 2>/dev/null | awk '$1=="Interface" && $2!="ap0" {print $2; exit}') && [ -n "$w" ]; then
+  ok "Wi-Fi ($w)"
+  if [ -f /usr/lib/firmware/regulatory.db ] || [ -f /usr/lib/firmware/regulatory.db.zst ]; then ok "Wi-Fi country rules"
+  else bad "Wi-Fi country rules are missing (weaker 5 GHz support)" "./sasy-root.sh hardware"; fi
+else bad "No Wi-Fi card found" "./sasy-root.sh drivers"; fi
+[ -d /sys/class/bluetooth/hci0 ] && ok "Bluetooth" || info "No Bluetooth adapter found"
+# asus
+systemctl is-active --quiet asusd 2>/dev/null && ok "ASUS controls (fans, keyboard light, battery limit)" || bad "ASUS controls are not running" "./sasy-root.sh drivers"
+# devices without a driver (bridges and placeholders never have one)
+nodrv=$(lspci -k 2>/dev/null | awk '/^[0-9a-f]/{if (dev!="" && !has) print dev; dev=$0; has=0} /Kernel driver in use/{has=1} END{if (dev!="" && !has) print dev}' \
+  | grep -viE 'Host bridge|ISA bridge|IOMMU|Dummy|Non-Essential|PCI bridge|RAM memory' | cut -d' ' -f2- )
+if [ -z "$nodrv" ]; then ok "Every internal device has its driver"
+else bad "No driver for: $(printf '%s' "$nodrv" | head -n 3 | paste -sd'|')" "tell Claude the name"; fi
+# firmware files the kernel asked for and did not get
+miss=$(journalctl -k -b --no-pager 2>/dev/null | grep -iE 'firmware load for .* failed' | grep -v regulatory.db | sed -E 's/.*load for ([^ ]+) failed.*/\1/' | sort -u | head -n 3 | paste -sd' ')
+[ -z "$miss" ] && ok "No missing firmware files" || bad "Missing firmware: $miss" "sudo pacman -S linux-firmware, or tell Claude"
+# firmware updates (BIOS and devices)
+if command -v fwupdmgr >/dev/null; then
+  [ $quiet = yes ] && fwupdmgr refresh >/dev/null 2>&1
+  up=$(fwupdmgr get-updates 2>/dev/null | grep -c '^ *[│├└ ]*New version' || true)
+  if [ "${up:-0}" -gt 0 ]; then bad "$up firmware update(s) available (BIOS / devices)" "fwupdmgr update   (plugged in, then restart)"
+  else ok "Firmware (BIOS and devices) is up to date"; fi
+fi
+
+if [ $quiet = yes ]; then
+  [ -n "$problems" ] && notify-send -a "Sasy Hardware" -i dialog-warning "Hardware needs attention" "${problems%; }. Search \"hardware\" in the start menu for details." 2>/dev/null
+  exit 0
+fi
+printf '\n'
+if [ -z "$problems" ]; then printf 'All good: %s checks passed. This check also runs by itself every week.\n\n' "$n_ok"
+else printf 'Fix the ✗ lines above with the command shown next to each.\n\n'; fi

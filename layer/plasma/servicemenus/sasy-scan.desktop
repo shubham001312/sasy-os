@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Service
+Name=Sasy security actions
+MimeType=application/octet-stream;inode/directory;
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+Actions=scan;
+X-KDE-Priority=TopLevel
+
+[Desktop Action scan]
+Name=Scan for Viruses
+Icon=security-high
+Exec=SASY_HOME/.local/bin/sasy-scan file %F

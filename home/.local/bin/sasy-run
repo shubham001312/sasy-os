@@ -1,0 +1,50 @@
+#!/bin/sh
+# Sasy runner: double-click a downloaded app file and it does the right thing.
+#   AppImage           made runnable, moved to ~/Applications, added to your apps, started
+#   Windows .exe/.msi  opened with Bottles (Wine); set up with ./sasy-root.sh store
+#   .flatpakref/.flatpak, Arch package (.pkg.tar.zst)   installed in a terminal
+#   .deb / .rpm        made for other Linux systems: searches the same app with sasy-get instead
+#   scripts            never run by a double-click (they can do anything)
+set -u
+f="${1:-}"; [ -f "$f" ] || { echo "usage: sasy-run <file>"; exit 2; }
+f="$(readlink -f "$f")"; base="$(basename "$f")"
+say() { notify-send -a "Sasy" -i "$1" "$2" "$3" 2>/dev/null || true; }
+term() { kitty --hold -e "$@" & }
+lower="$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]')"
+case "$lower" in
+*.appimage)
+  dir="$HOME/Applications"; mkdir -p "$dir"
+  case "$f" in "$dir"/*) ;; *) mv -f "$f" "$dir/$base" && f="$dir/$base" ;; esac     # a newer download replaces the old file
+  chmod +x "$f"
+  name="$(printf '%s' "${base%.*}" | sed -E 's/[-_.]?(x86_64|amd64|linux|v?[0-9]+(\.[0-9]+)+).*$//I; s/[-_]/ /g')"
+  [ -n "$name" ] || name="${base%.*}"
+  desk="$HOME/.local/share/applications/appimage-$(printf '%s' "$name" | tr ' A-Z' '-a-z').desktop"
+  new=no; [ -f "$desk" ] || new=yes
+  # always rewritten, so the entry starts the file you opened last (an update); the path is escaped for Exec=
+  esc="$(printf '%s' "$f" | sed -e 's/[\\"$`]/\\\\&/g' -e 's/%/%%/g')"
+  printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s" %%U\nIcon=application-x-executable\nCategories=Utility;\nComment=AppImage\n' "$name" "$esc" > "$desk"
+  [ $new = yes ] && say application-x-executable "$name added to your apps" "Find it in the start menu. The file is in ~/Applications."
+  if command -v fusermount >/dev/null || command -v fusermount3 >/dev/null; then exec "$f"; else APPIMAGE_EXTRACT_AND_RUN=1 exec "$f"; fi
+  ;;
+*.exe|*.msi)
+  if flatpak info com.usebottles.bottles >/dev/null 2>&1; then exec flatpak run com.usebottles.bottles -e "$f"
+  else say dialog-information "Windows apps need Bottles" "Set it up once: ./sasy-root.sh store"; fi
+  ;;
+*.flatpakref|*.flatpak) term flatpak install --user "$f" ;;
+*.pkg.tar.zst|*.pkg.tar.xz) term sudo pacman -U "$f" ;;
+*.deb|*.rpm)
+  guess="$(printf '%s' "$base" | sed -E 's/[-_.][0-9].*$//; s/[-_](amd64|x86_64|linux)$//I')"
+  say dialog-information "Made for another Linux" "Searching the stores for \"$guess\" instead."
+  term "$HOME/.local/bin/sasy-get" "$guess"
+  ;;
+*.sh|*.run|*.bin)
+  say dialog-warning "Scripts are not run by a click" "A script can do anything. If you trust it: open a terminal and run it yourself."
+  ;;
+*)
+  # sasy-run is the default opener for these types, so handing the file back to xdg-open would loop forever
+  case "$(file -b --mime-type -- "$f" 2>/dev/null)" in
+    application/vnd.appimage|application/x-iso9660-appimage) mv -f "$f" "$f.AppImage" && exec "$0" "$f.AppImage" ;;
+    *) say dialog-information "Cannot open this file" "$base is a program part (not an app), or its type is unknown." ;;
+  esac
+  ;;
+esac

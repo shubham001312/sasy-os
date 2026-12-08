@@ -1,0 +1,9 @@
+[Unit]
+Description=Sasy: scan new downloads for viruses
+
+[Path]
+PathChanged=%h/Downloads
+Unit=sasy-scan-downloads.service
+
+[Install]
+WantedBy=default.target

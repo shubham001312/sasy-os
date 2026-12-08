@@ -1,7 +1,7 @@
 # sasy-os
 
-Sasy is the end-4 desktop ([illogical-impulse](https://github.com/end-4/dots-hyprland), GPL-3.0) for
-Hyprland on Arch Linux, plus a small Sasy layer on top.
+Sasy is a personal desktop for Arch Linux: KDE Plasma underneath (windows, Wi-Fi, sound, settings) and Sasy's
+own interface on top, drawn with [Quickshell](https://quickshell.org).
 
 ## Install or update
 
@@ -9,34 +9,32 @@ Hyprland on Arch Linux, plus a small Sasy layer on top.
 cd ~/sasy-os && git pull && ./sasy.sh
 ```
 
-- First run: downloads end-4 at a tested version and runs its installer (asks for your password, takes a
-  while). It first runs a normal system update. Space (measured in a test machine): about 7 GB free on
-  the system partition during the install, about 4.5 GB used after it (about 3.7 GB after `--cleanup`);
-  about 350 MB in home (the shell's Python files). Your old config is copied to
-  `~/ii-original-dots-backup` first. Then it adds the Sasy layer.
-- Later runs: only refresh the Sasy layer, unless the end-4 version in `sasy.sh` changed.
-- Log out and back in after the first run. At the login screen do not pick the "UWSM" Hyprland entry
-  (end-4's advice).
+Needs KDE Plasma 6 and Quickshell. No password needed; safe to run again. Log in with "Plasma (Wayland)".
 
-## Free space (after the new desktop worked once)
+## Steps that need your password
 
 ```bash
-./sasy.sh --cleanup
+./sasy-root.sh list     # drivers, adblock, vpn, apps, dev, security, nosleep, login, hotspot, remove-old
 ```
 
-It asks before each part: the old Sasy files, the old programs (waybar, mako, wofi, hyprpaper), build
-tools left over from the install, and the downloaded package files.
+## What you get
 
-## The Sasy layer (`layer/`)
+- **Bar**: frosted glass, auto-hides; workspaces with app icons (a "+" adds one when all are used), clock,
+  quick tools, battery, Wi-Fi and Bluetooth.
+- **Dock**: frosted glass; click an app to open, minimise or bring it back; drag to reorder, drag up to remove,
+  drop apps from the Launchpad; right-click for the app's actions; rest on an app to see its windows.
+- **Dynamic Island**: music, screenshots, copies (text, links, colours, images, files), Bluetooth, charging.
+- **Control centre** (Super+N): Wi-Fi, Bluetooth, sound output and app volumes (volume up to 200%), hotspot, Do Not
+  Disturb, dark/light mode, night light, power mode, game mode and more; arrange it with the pencil button.
+- **Launchpad** (Super+Space), **screenshots** (PrtSc, Super+Shift+S; Alt+PrtSc for the whole screen),
+  home clock, Sasy icons, Sasy Royal wallpaper.
 
-- `layer/hypr/custom/*.lua`, copied to `~/.config/hypr/custom/`: highest refresh rate, no mouse jumps,
-  window buttons.
-- `layer/ii/sasy.json`, merged into `~/.config/illogical-impulse/config.json`: see-through glass panels, dock on, neutral colours
-  (no yellow), an NVIDIA model for the AI sidebar.
-- `layer/qs/`, copied into `~/.config/quickshell/ii/` and hooked into end-4's files by `sasy.sh`:
-  - Dynamic Island: a black pill under the bar. It shows the playing song, grows into a player when
-    you point at it, and opens for a few seconds when a notification arrives.
-  - Dock: click the app you are using to minimise it; click it again to bring it back.
-- Window buttons: run `sasy-setup-bars` once. It installs the hyprbars plugin (minimise, fullscreen and
-  close on every window).
-- `sasy-tidy-apps` hides app entries that cannot open.
+## Layout of this folder
+
+- `sasy.sh`, `sasy-root.sh`: install.
+- `layer/plasma/`: Plasma settings (`sasy-plasma.sh`), the Sasy global theme, colour schemes, and `shell/` (the
+  Sasy interface: bar, dock, island, control centre, Launchpad, screenshot tool, KWin bridge).
+- `layer/icons/`: Sasy icon themes (dark and light) and the script that makes them.
+- `layer/wallpaper/`: draws the Sasy Royal wallpaper.
+- `home/.local/bin/`: `sasy-theme` (dark/light), `sasy-hotspot`, `sasy-tidy-apps`.
+- `system/`: helpers installed by `sasy-root.sh` (ad block, hotspot interface).

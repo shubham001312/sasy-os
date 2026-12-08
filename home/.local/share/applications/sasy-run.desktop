@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Sasy App Runner
+Comment=Opens downloaded apps: AppImage, Windows programs, Flatpak and package files
+Icon=system-run
+Exec=SASY_HOME/.local/bin/sasy-run %f
+NoDisplay=true
+MimeType=application/vnd.appimage;application/x-iso9660-appimage;application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;application/vnd.flatpak.ref;application/vnd.flatpak;application/vnd.debian.binary-package;application/x-deb;application/x-rpm;

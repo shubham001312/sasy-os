@@ -1,0 +1,8 @@
+[Unit]
+Description=Sasy weekly rootkit check
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/sasy-rkhunter

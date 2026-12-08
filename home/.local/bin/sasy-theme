@@ -1,0 +1,36 @@
+#!/bin/sh
+# Sasy dark / light mode: switches everything together.
+#   sasy-theme dark | light | toggle | status
+# Plasma colours, window borders, GTK apps (and Chromium), icons and the Sasy shell.
+# The terminal (kitty) always keeps its own dark colours.
+set -u
+STATE="$HOME/.config/sasy/theme"
+now() { cat "$STATE" 2>/dev/null || echo dark; }
+mode="${1:-status}"
+[ "$mode" = toggle ] && { [ "$(now)" = dark ] && mode=light || mode=dark; }
+case "$mode" in
+dark)  scheme=MaterialYouDark;  gtk=Breeze-Dark; pref=prefer-dark;  icons=Sasy;       gtkdark=1 ;;
+light) scheme=MaterialYouLight; gtk=Breeze;      pref=prefer-light; icons=Sasy-Light; gtkdark=0 ;;
+status) now; exit 0 ;;
+*) echo "usage: sasy-theme dark|light|toggle|status"; exit 2 ;;
+esac
+mkdir -p "$(dirname "$STATE")"
+echo "$mode" > "$STATE"                                  # the Sasy shell follows this file at once
+# Plasma colours (also tells apps, Chromium and kitty through the desktop portal)
+plasma-apply-colorscheme "$scheme" >/dev/null 2>&1 || kwriteconfig6 --file kdeglobals --group General --key ColorScheme "$scheme"
+# icons: same Sasy tiles; small icons come from the matching Breeze set so they stay visible
+if [ -x /usr/lib/plasma-changeicons ]; then /usr/lib/plasma-changeicons "$icons" >/dev/null 2>&1
+else kwriteconfig6 --file kdeglobals --group Icons --key Theme "$icons"; fi
+# GTK apps
+if command -v gsettings >/dev/null; then
+  gsettings set org.gnome.desktop.interface color-scheme "$pref" 2>/dev/null
+  gsettings set org.gnome.desktop.interface gtk-theme "$gtk" 2>/dev/null
+fi
+for f in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini"; do
+  [ -f "$f" ] || continue
+  sed -i "s/^gtk-theme-name=.*/gtk-theme-name=$gtk/" "$f"
+  if grep -q '^gtk-application-prefer-dark-theme=' "$f"; then
+    sed -i "s/^gtk-application-prefer-dark-theme=.*/gtk-application-prefer-dark-theme=$gtkdark/" "$f"
+  else sed -i "/^\[Settings\]/a gtk-application-prefer-dark-theme=$gtkdark" "$f"; fi
+done
+echo "$mode"

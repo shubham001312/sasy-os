@@ -1,0 +1,10 @@
+[Unit]
+Description=Sasy: refresh the app list when apps are installed or removed
+
+[Path]
+PathChanged=/usr/share/applications
+PathChanged=%h/.local/share/flatpak/exports/share/applications
+Unit=sasy-tidy-apps.service
+
+[Install]
+WantedBy=default.target
