@@ -136,6 +136,28 @@ mkdir -p "$(dirname "$II")"
 [ -s "$II" ] || echo '{}' > "$II"
 tmp="$(mktemp)"
 jq -s '.[0] * .[1]' "$II" "$REPO/layer/ii/sasy.json" > "$tmp" && mv "$tmp" "$II"
+# Sasy shell parts (Dynamic Island): copy them in and add them to end-4's panel list.
+QS="$CONF/quickshell/ii"
+if [ -d "$QS" ] && [ -d "$REPO/layer/qs" ]; then
+  cp -r "$REPO/layer/qs/." "$QS/"
+  FAM="$QS/panelFamilies/IllogicalImpulseFamily.qml"
+  if ! grep -q "qs.modules.sasy.island" "$FAM"; then
+    sed -i 's/^import qs.modules.ii.wallpaperSelector$/&\nimport qs.modules.sasy.island/' "$FAM"
+  fi
+  if ! grep -q "component: Island {}" "$FAM"; then
+    sed -i 's/^    PanelLoader { component: WallpaperSelector {} }$/&\n    PanelLoader { component: Island {} }/' "$FAM"
+  fi
+  grep -q "component: Island {}" "$FAM" && grep -q "qs.modules.sasy.island" "$FAM" \
+    || echo "warning: could not add the Dynamic Island to $FAM (end-4 file changed?)"
+  # Dock: click the app you are using to minimise it, click again to bring it back.
+  DOCKBTN="$QS/modules/ii/dock/DockAppButton.qml"
+  if [ -f "$DOCKBTN" ] && ! grep -q "SasyDock.click" "$DOCKBTN"; then
+    sed -i -e 's/^import qs.services$/&\nimport qs.modules.sasy.dock/' \
+           -e 's/^    onClicked: {$/&\n        if (SasyDock.click(root.appToplevel)) return;/' "$DOCKBTN"
+  fi
+  grep -q "SasyDock.click" "$DOCKBTN" 2>/dev/null && grep -q "qs.modules.sasy.dock" "$DOCKBTN" \
+    || echo "warning: could not add the Sasy dock click to $DOCKBTN (end-4 file changed?)"
+fi
 helpers
 python3 "$HOME/.local/bin/sasy-tidy-apps" | sed 's/^/apps: /' || true
 [ -d "$BACKUP" ] && echo "old copies saved in $BACKUP"
@@ -145,6 +167,10 @@ if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
   hyprctl reload >/dev/null 2>&1 || true
   if err="$(hyprctl configerrors 2>/dev/null)" && [ -n "$err" ]; then
     printf 'Hyprland reports a config problem:\n%s\n' "$err"
+  fi
+  # restart the shell so new Sasy parts load (it only scans folders at start)
+  if pgrep -x qs >/dev/null; then
+    pkill -x qs; sleep 1; setsid -f qs -c ii >/dev/null 2>&1 || true
   fi
 fi
 say "Done. Log out and back in once so the new desktop starts cleanly."

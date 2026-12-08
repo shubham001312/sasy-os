@@ -33,6 +33,10 @@ tools left over from the install, and the downloaded package files.
   window buttons.
 - `layer/ii/sasy.json`, merged into `~/.config/illogical-impulse/config.json`: see-through glass panels, dock on, neutral colours
   (no yellow), an NVIDIA model for the AI sidebar.
+- `layer/qs/`, copied into `~/.config/quickshell/ii/` and hooked into end-4's files by `sasy.sh`:
+  - Dynamic Island: a black pill under the bar. It shows the playing song, grows into a player when
+    you point at it, and opens for a few seconds when a notification arrives.
+  - Dock: click the app you are using to minimise it; click it again to bring it back.
 - Window buttons: run `sasy-setup-bars` once. It installs the hyprbars plugin (minimise, fullscreen and
   close on every window).
 - `sasy-tidy-apps` hides app entries that cannot open.
