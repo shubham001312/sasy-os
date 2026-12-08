@@ -21,12 +21,3 @@ hl.window_rule({
     float = true,
 })
 
--- Windows open floating at a comfortable size in the middle, like on a Mac, so the desktop stays usable.
--- Win + V puts a window back into the tiled layout (and out again).
-hl.window_rule({
-    name   = "float-by-default",
-    match  = { class = ".*" },
-    float  = true,
-    size   = "monitor_w*0.62 monitor_h*0.72",
-    center = true,
-})
