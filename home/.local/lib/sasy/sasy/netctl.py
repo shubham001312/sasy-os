@@ -58,7 +58,10 @@ def latest(name, job):
                     del _latest[name]
                     return
                 _latest[name] = None
-            todo()
+            try:
+                todo()
+            except Exception as error:   # a failed command must not stop this slider for good
+                print("sasy: %s failed: %r" % (name, error), flush=True)
 
     with _latest_lock:
         running = name in _latest
@@ -187,6 +190,10 @@ def password_problem(password):
         return "Wi-Fi passwords have at most 63 characters."
     if "\n" in password or "\r" in password:
         return "A password cannot contain a line break."
+    if password != password.strip() or "\\" in password:
+        # nmcli's password file trims spaces at the ends and reads \ as an escape: say so instead of
+        # reporting a wrong password later
+        return "Passwords with a space at the start or end, or a \\, are not supported here yet."
     return ""
 
 

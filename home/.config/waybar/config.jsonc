@@ -52,7 +52,7 @@
       "sasy-notes": "Notes",
       "sasy-calc": "Calculator",
       "mpv": "Video",
-      "(.*)\\.(.*)": "$2"
+      "(?!org\\.gnome\\.)(.*)\\.(.*)": "$2"
     }
   },
 
