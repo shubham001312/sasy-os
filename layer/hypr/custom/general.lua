@@ -7,6 +7,13 @@ hl.monitor({ output = "", mode = "highrr", position = "auto", scale = 1, vrr = 2
 hl.config({
     -- The pointer stays where you put it: focusing a window never moves the mouse.
     cursor = { no_warps = true, persistent_warps = false },
+    -- Liquid glass: a softer, deeper, brighter frost behind the bar, dock and panels.
+    decoration = {
+        blur = {
+            size = 14, passes = 4, brightness = 1.05, contrast = 1.0, noise = 0.02,
+            vibrancy = 0.35, vibrancy_darkness = 0.3, popups = true, popups_ignorealpha = 0.2,
+        },
+    },
 })
 
 -- Minimise / fullscreen / close on every window (hyprbars plugin; run `sasy-setup-bars` once).

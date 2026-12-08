@@ -31,7 +31,7 @@ tools left over from the install, and the downloaded package files.
 
 - `layer/hypr/custom/*.lua`, copied to `~/.config/hypr/custom/`: highest refresh rate, no mouse jumps,
   window buttons.
-- `layer/ii/sasy.json`, merged into `~/.config/illogical-impulse/config.json`: dock on, neutral colours
+- `layer/ii/sasy.json`, merged into `~/.config/illogical-impulse/config.json`: see-through glass panels, dock on, neutral colours
   (no yellow), an NVIDIA model for the AI sidebar.
 - Window buttons: run `sasy-setup-bars` once. It installs the hyprbars plugin (minimise, fullscreen and
   close on every window).
