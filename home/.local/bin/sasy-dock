@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
 """Sasy dock: pinned and running apps at the bottom of the screen.
 
-Click an app to open it, or to jump to its window (click again to go to its next window).
-Middle-click opens another window. Pinned apps are listed in ~/.config/sasy/dock.txt.
+Click an app to open it or bring its window to the front. Clicking the app that is already in
+front minimises its window, or goes to its next window when it has several. Middle-click opens
+another window. Pinned apps are listed in ~/.config/sasy/dock.txt.
+
+When a window is fullscreen the dock is covered; a thin invisible strip at the bottom edge brings
+it back over the fullscreen window while the pointer is there.
+
+SASY_DEBUG=1 adds a test hook: lines written to $XDG_RUNTIME_DIR/sasy-dock-debug act like the
+pointer ("click <app> [button]", "edge-enter", "edge-leave", "dock-enter", "dock-leave").
 """
 import glob
 import json
@@ -15,12 +22,14 @@ import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gio, GLib, Gtk, GtkLayerShell  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell  # noqa: E402
 
 HOME = os.path.expanduser("~")
 PINS = os.path.join(HOME, ".config", "sasy", "dock.txt")
 THEME = os.path.join(HOME, ".config", "sasy", "theme")
 ICON = 40
+EDGE_W = 520     # width of the strip that brings the dock back over a fullscreen window
+HIDE_MS = 600    # how long after the pointer leaves before the dock goes back under it
 
 COLORS = {
     "dark": dict(fg="#ffffff", mut="rgba(255,255,255,0.55)", glass="rgba(28,30,38,0.34)",
@@ -53,6 +62,14 @@ def theme():
         return "light" if "light" in open(THEME).read() else "dark"
     except OSError:
         return "dark"
+
+
+class Pointer:
+    """Stands in for a GDK event in the debug hook."""
+
+    def __init__(self, button=1, detail=None):
+        self.button = button
+        self.detail = detail
 
 
 def hypr_socket(name):
@@ -143,8 +160,20 @@ class Dock(Gtk.Window):
         self.order = []
         self.pending = False
         self.tucked = set()  # windows that are minimised or in the scratchpad
+
+        # fullscreen: the dock moves up to the overlay layer while the pointer is at the bottom edge
+        self.full = False
+        self.revealed = False
+        self.hide_timer = 0
+        self.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        self.connect("enter-notify-event", self.on_dock_enter)
+        self.connect("leave-notify-event", self.on_dock_leave)
+        self.edge = self.make_edge()
+
         self.refresh()
         self.listen()
+        if os.environ.get("SASY_DEBUG"):
+            self.debug_hook()
 
     def load_css(self):
         self.css.load_from_data((CSS % COLORS[theme()]).encode())
@@ -165,6 +194,8 @@ class Dock(Gtk.Window):
         focused = active.get("address") if isinstance(active, dict) else None
         self.tucked = {c["address"] for c in clients
                        if str(c.get("workspace", {}).get("name", "")).startswith("special:")}
+        # Hyprland reports 2 for real fullscreen, 1 for maximised (dock still visible then)
+        self.set_full(isinstance(active, dict) and active.get("fullscreen") == 2)
 
         entries = []                      # (key, app, addresses)
         seen = {}
@@ -233,30 +264,146 @@ class Dock(Gtk.Window):
         col.pack_start(dot, False, False, 0)
         button.add(col)
         button.set_tooltip_text(app.get_display_name() if app else key.split(":", 1)[-1])
-        button.connect("button-release-event", self.on_click, key, app)
+        button.connect("button-release-event", lambda _b, event: self.click(key, app, event.button))
         self.items[key] = (button, [])
         return button
 
-    def on_click(self, _button, event, key, app):
+    def click(self, key, app, button):
         addrs = self.items[key][1]
-        if event.button == 2 or not addrs:
+        if button == 2 or not addrs:
             if app:
                 try:
                     app.launch([], None)
                 except GLib.Error:
                     pass
             return True
-        if event.button == 1:
+        if button == 1:
             active = hypr_json("activewindow")
             current = active.get("address") if isinstance(active, dict) else None
             target = addrs[0]
-            if current in addrs and len(addrs) > 1:       # already on this app: go to its next window
+            if current in addrs and len(addrs) == 1:      # already in front: minimise it
+                dispatch('hl.dsp.window.move({ workspace = "special:min", follow = false, window = "address:%s" })'
+                         % current)
+                self.tucked.add(current)     # a quick second click must bring it back
+                return True
+            if current in addrs:             # already on this app: go to its next window
                 target = addrs[-1]
             if target in self.tucked:        # minimised: bring it back to this workspace first
                 here = hypr_json("activeworkspace")
                 if isinstance(here, dict) and here.get("id"):
                     dispatch('hl.dsp.window.move({ workspace = %d, window = "address:%s" })' % (here["id"], target))
             dispatch('hl.dsp.focus({ window = "address:%s" })' % target)
+        return True
+
+    # ---- fullscreen ----------------------------------------------------
+    def make_edge(self):
+        edge = Gtk.Window()
+        GtkLayerShell.init_for_window(edge)
+        GtkLayerShell.set_namespace(edge, "sasy-dock-edge")
+        GtkLayerShell.set_layer(edge, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_anchor(edge, GtkLayerShell.Edge.BOTTOM, True)
+        GtkLayerShell.set_exclusive_zone(edge, -1)
+        GtkLayerShell.set_keyboard_mode(edge, GtkLayerShell.KeyboardMode.NONE)
+        edge.set_app_paintable(True)
+        visual = edge.get_screen().get_rgba_visual()
+        if visual:
+            edge.set_visual(visual)
+        edge.set_size_request(EDGE_W, 2)
+        edge.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        edge.connect("enter-notify-event", lambda *_: self.reveal())
+        edge.connect("leave-notify-event", lambda *_: self.hide_later())
+        return edge
+
+    def set_full(self, full):
+        if full == self.full:
+            return
+        self.full = full
+        if full:
+            self.edge.show_all()
+        else:
+            self.edge.hide()
+            self.unreveal()
+
+    def reveal(self):
+        self.stop_timer()
+        if self.full and not self.revealed:
+            self.revealed = True
+            GtkLayerShell.set_exclusive_zone(self, -1)   # do not squeeze the fullscreen window
+            GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+        return False
+
+    def unreveal(self):
+        self.stop_timer()
+        if self.revealed:
+            self.revealed = False
+            GtkLayerShell.set_layer(self, GtkLayerShell.Layer.TOP)
+            GtkLayerShell.auto_exclusive_zone_enable(self)
+        return False
+
+    def hide_later(self):
+        # also armed when the pointer leaves the edge without reaching the dock
+        self.stop_timer()
+        if self.revealed:
+            self.hide_timer = GLib.timeout_add(HIDE_MS, self.on_hide_timer)
+        return False
+
+    def on_hide_timer(self):
+        self.hide_timer = 0
+        self.unreveal()
+        return False
+
+    def stop_timer(self):
+        if self.hide_timer:
+            GLib.source_remove(self.hide_timer)
+            self.hide_timer = 0
+
+    def on_dock_enter(self, _widget, _event):
+        self.stop_timer()
+        return False
+
+    def on_dock_leave(self, _widget, event):
+        if event.detail != Gdk.NotifyType.INFERIOR:   # not just moving onto an icon
+            self.hide_later()
+        return False
+
+    # ---- debug hook (SASY_DEBUG=1) -------------------------------------
+    def debug_hook(self):
+        path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "sasy-dock-debug")
+        try:
+            if not os.path.exists(path):
+                os.mkfifo(path, 0o600)
+            # read and write, so the pipe never reads as closed between writers
+            self.debug_fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        except OSError:
+            return
+        self.debug_buf = ""
+        GLib.io_add_watch(self.debug_fd, GLib.IO_IN, self.on_debug)
+
+    def on_debug(self, fd, _condition):
+        try:
+            self.debug_buf += os.read(fd, 4096).decode("utf-8", "replace")
+        except OSError:
+            return True
+        *lines, self.debug_buf = self.debug_buf.split("\n")
+        for line in lines:
+            words = line.split()
+            if not words:
+                continue
+            if words[0] == "click" and len(words) > 1:
+                for key in self.order:
+                    if words[1].lower() in key.lower():
+                        app = self.apps.find(key[:-8] if key.endswith(".desktop") else key)
+                        self.click(key, app, int(words[2]) if len(words) > 2 else 1)
+                        break
+            elif words[0] == "edge-enter":
+                self.reveal()
+            elif words[0] == "edge-leave":
+                self.hide_later()
+            elif words[0] == "dock-enter":
+                self.on_dock_enter(self, Pointer())
+            elif words[0] == "dock-leave":
+                self.on_dock_leave(self, Pointer(detail=Gdk.NotifyType.NONLINEAR))
+            print("debug:", line, "full=%s revealed=%s" % (self.full, self.revealed), flush=True)
         return True
 
     # ---- Hyprland events ---------------------------------------------
@@ -285,7 +432,8 @@ class Dock(Gtk.Window):
         if not data:
             Gtk.main_quit()
             return False
-        if any(line.startswith(("openwindow>>", "closewindow>>", "activewindowv2>>", "movewindowv2>>"))
+        if any(line.startswith(("openwindow>>", "closewindow>>", "activewindowv2>>", "movewindowv2>>",
+                                "fullscreen>>", "workspace>>"))
                for line in data.splitlines()) and not self.pending:
             self.pending = True
             GLib.timeout_add(40, self.refresh)

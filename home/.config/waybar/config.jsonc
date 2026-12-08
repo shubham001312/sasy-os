@@ -9,8 +9,6 @@
   "spacing": 0,
   "reload_style_on_change": true,
 
-  "modules-left": ["custom/sasy", "hyprland/window"],
-  "modules-center": ["mpris"],
   "modules-right": ["group/status"],
 
   // The two pills on the right. Reorder or remove names to change what shows.
@@ -23,50 +21,7 @@
     "modules": ["custom/min", "custom/max", "custom/close"]
   },
 
-  // Left: the Sasy button (click: search apps, right-click: control panel) and the name of the app in front.
-  // Desktops (workspaces) are not shown: Win + 1-5 switches, and the Alt + Tab cards say which desktop each window is on.
-  "custom/sasy": {
-    "format": "S",
-    "tooltip-format": "Search apps (Win)\nRight-click: control panel",
-    "on-click": "pkill wofi || wofi --show drun",
-    "on-click-right": "$HOME/.local/bin/sasy-panel"
-  },
-
-  "hyprland/window": {
-    "format": "{class}",
-    "max-length": 28,
-    "separate-outputs": true,
-    "tooltip": true,
-    "rewrite": {
-      "kitty": "Terminal",
-      "foot": "Terminal",
-      "chromium": "Chromium",
-      "google-chrome": "Chrome",
-      "firefox": "Firefox",
-      "thunar": "Files",
-      "org.gnome.Nautilus": "Files",
-      "org.gnome.Software": "Software",
-      "code": "Code",
-      "Code": "Code",
-      "sasy-settings": "Settings",
-      "sasy-notes": "Notes",
-      "sasy-calc": "Calculator",
-      "mpv": "Video",
-      "(?!org\\.gnome\\.)(.*)\\.(.*)": "$2"
-    }
-  },
-
-  // Music island. Shows only while a music player has a track. Browsers and video players are ignored;
-  // remove a name from "ignored-players" if you play music there.
-  "mpris": {
-    "format": "{status_icon}   {dynamic}",
-    "format-paused": "{status_icon}   {dynamic}",
-    "dynamic-order": ["title", "artist"],
-    "dynamic-len": 44,
-    "ignored-players": ["firefox", "chromium", "brave", "mpv", "vlc"],
-    "status-icons": { "playing": "󰝚", "paused": "󰏤", "stopped": "󰓛" },
-    "tooltip-format": "{player}: {title}\n{artist}  {album}\nClick: play or pause. Right-click: next. Middle-click: previous."
-  },
+  // Left and centre are empty: the notch (sasy-notch) shows music in the middle.
 
   "network": {
     "interval": 5,
@@ -142,6 +97,7 @@
 
   "clock": {
     "format": "{:%a %d %b   %H:%M}",
+    "on-click": "$HOME/.local/bin/sasy-panel",
     "tooltip-format": "<tt>{calendar}</tt>"
   }
 }

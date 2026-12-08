@@ -15,8 +15,7 @@ window#waybar {
   color: @fg;
 }
 
-/* Glass pills: left group, status group, window buttons */
-.modules-left,
+/* Glass pills: status group, window buttons. The left and centre are empty: the notch sits in the middle. */
 #status,
 #win {
   background-color: @glass;
@@ -27,7 +26,6 @@ window#waybar {
   box-shadow: inset 0 1px 0 @hi, inset 0 -1px 0 alpha(black, 0.12);
 }
 
-.modules-left { padding: 0 8px; }
 #status       { padding: 0 8px; }
 #win          { padding: 0 5px; margin-left: 8px; }
 
@@ -42,33 +40,6 @@ tooltip label {
   padding: 2px 4px;
 }
 
-/* Left pill: the Sasy button and the name of the app in front, like a menu bar. */
-.modules-left { padding: 0 6px 0 5px; }
-
-#custom-sasy {
-  min-width: 30px;
-  min-height: 30px;
-  margin: 6px 0;
-  padding: 0;
-  border-radius: 15px;
-  background: alpha(@fg, 0.12);
-  color: @fg;
-  font-size: 15px;
-  font-weight: 800;
-  box-shadow: inset 0 1px 0 @hi, 0 0 0 1px @line;
-  transition: background 160ms ease;
-}
-#custom-sasy:hover { background: alpha(@fg, 0.22); }
-
-#window {
-  color: @fg;
-  font-weight: 600;
-  padding: 0 10px 0 10px;
-}
-
-window#waybar.empty #window {
-  padding: 0 4px 0 0;
-}
 
 /* Window buttons: minimise, maximise, close */
 #custom-min,
@@ -97,25 +68,6 @@ window#waybar.empty #window {
 /* No window on this workspace: the buttons have nothing to act on */
 window#waybar.empty #win {
   opacity: 0.4;
-}
-
-/* Music island: only shows while music plays */
-#mpris {
-  background: @island;
-  color: #ffffff;
-  border: 1px solid alpha(@fg, 0.18);
-  border-radius: 21px;
-  padding: 0 18px;
-  transition: padding 0.3s cubic-bezier(0.3, 1.3, 0.5, 1);
-}
-
-#mpris:hover {
-  padding: 0 30px;
-}
-
-#mpris.paused {
-  color: rgba(255, 255, 255, 0.6);
-  border-color: rgba(255, 255, 255, 0.16);
 }
 
 /* Status items */

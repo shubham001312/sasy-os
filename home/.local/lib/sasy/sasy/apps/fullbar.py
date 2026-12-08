@@ -3,7 +3,6 @@ with minimise, leave fullscreen and close sits at the top-right corner. Faint un
 
 Runs once at login (`sasy-fullbar`). It only wakes on Hyprland events; no timers, no polling.
 """
-import os
 import signal
 
 import gi
@@ -76,22 +75,8 @@ class Strip:
             self.win.hide()
 
 
-def already_running():
-    """True if another strip is running (this one then just leaves)."""
-    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "sasy-fullbar.pid")
-    try:
-        pid = int(open(path).read().strip())
-        if pid != os.getpid() and b"sasy-fullbar" in open("/proc/%d/cmdline" % pid, "rb").read():
-            return True
-    except (OSError, ValueError):
-        pass
-    with open(path, "w") as f:
-        f.write(str(os.getpid()))
-    return False
-
-
 def main():
-    if already_running():
+    if ui.already_running("sasy-fullbar"):
         return
     signal.signal(signal.SIGTERM, lambda *_: Gtk.main_quit())
     GLib.timeout_add(500, lambda: True)  # lets Python notice the signal while GTK is idle

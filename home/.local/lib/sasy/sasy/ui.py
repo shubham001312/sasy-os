@@ -167,6 +167,28 @@ def app_window(title, app_id, width=900, height=620):
     return win
 
 
+def _pidfile(name):
+    return os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), name + ".pid")
+
+
+def is_running(name):
+    """True if a program that wrote its pid with already_running() / single_instance() is still alive."""
+    try:
+        pid = int(open(_pidfile(name)).read().strip())
+        return pid != os.getpid() and name.encode() in open("/proc/%d/cmdline" % pid, "rb").read()
+    except (OSError, ValueError):
+        return False
+
+
+def already_running(name):
+    """For programs that run once per login (dock, strip, corner): True if one is already up (then just exit)."""
+    if is_running(name):
+        return True
+    with open(_pidfile(name), "w") as f:
+        f.write(str(os.getpid()))
+    return False
+
+
 def single_instance(name):
     """For toggle-style surfaces: if one is already open, close it and return True (then just exit)."""
     import signal
