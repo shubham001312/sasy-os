@@ -141,17 +141,18 @@ QS="$CONF/quickshell/ii"
 if [ -d "$QS" ] && [ -d "$REPO/layer/qs" ]; then
   cp -r "$REPO/layer/qs/." "$QS/"
   FAM="$QS/panelFamilies/IllogicalImpulseFamily.qml"
-  if ! grep -q "qs.modules.sasy.island" "$FAM"; then
+  # patch only when both anchor lines exist, so the file is never half-patched (that stops the whole shell)
+  if ! grep -q "component: Island {}" "$FAM" && grep -q "^import qs.modules.ii.wallpaperSelector$" "$FAM" \
+     && grep -q "^    PanelLoader { component: WallpaperSelector {} }$" "$FAM"; then
     sed -i 's/^import qs.modules.ii.wallpaperSelector$/&\nimport qs.modules.sasy.island/' "$FAM"
-  fi
-  if ! grep -q "component: Island {}" "$FAM"; then
     sed -i 's/^    PanelLoader { component: WallpaperSelector {} }$/&\n    PanelLoader { component: Island {} }/' "$FAM"
   fi
   grep -q "component: Island {}" "$FAM" && grep -q "qs.modules.sasy.island" "$FAM" \
     || echo "warning: could not add the Dynamic Island to $FAM (end-4 file changed?)"
   # Dock: click the app you are using to minimise it, click again to bring it back.
   DOCKBTN="$QS/modules/ii/dock/DockAppButton.qml"
-  if [ -f "$DOCKBTN" ] && ! grep -q "SasyDock.click" "$DOCKBTN"; then
+  if [ -f "$DOCKBTN" ] && ! grep -q "SasyDock.click" "$DOCKBTN" \
+     && [ "$(grep -c '^import qs.services$' "$DOCKBTN")" = 1 ] && [ "$(grep -c '^    onClicked: {$' "$DOCKBTN")" = 1 ]; then
     sed -i -e 's/^import qs.services$/&\nimport qs.modules.sasy.dock/' \
            -e 's/^    onClicked: {$/&\n        if (SasyDock.click(root.appToplevel)) return;/' "$DOCKBTN"
   fi
