@@ -9,7 +9,7 @@
   "spacing": 0,
   "reload_style_on_change": true,
 
-  "modules-left": ["hyprland/workspaces", "hyprland/window"],
+  "modules-left": ["custom/sasy", "hyprland/window"],
   "modules-center": ["mpris"],
   "modules-right": ["group/status", "group/win"],
 
@@ -23,15 +23,37 @@
     "modules": ["custom/min", "custom/max", "custom/close"]
   },
 
-  "hyprland/workspaces": {
-    "format": "{id}",
-    "persistent-workspaces": { "*": 5 }
+  // Left: the Sasy button (click: search apps, right-click: control panel) and the name of the app in front.
+  // Desktops (workspaces) are not shown: Win + 1-5 switches, and the Alt + Tab cards say which desktop each window is on.
+  "custom/sasy": {
+    "format": "S",
+    "tooltip-format": "Search apps (Win)\nRight-click: control panel",
+    "on-click": "pkill wofi || wofi --show drun",
+    "on-click-right": "$HOME/.local/bin/sasy-panel"
   },
 
   "hyprland/window": {
-    "format": "{title}",
-    "max-length": 46,
-    "separate-outputs": true
+    "format": "{class}",
+    "max-length": 28,
+    "separate-outputs": true,
+    "tooltip": true,
+    "rewrite": {
+      "kitty": "Terminal",
+      "foot": "Terminal",
+      "chromium": "Chromium",
+      "google-chrome": "Chrome",
+      "firefox": "Firefox",
+      "thunar": "Files",
+      "org.gnome.Nautilus": "Files",
+      "org.gnome.Software": "Software",
+      "code": "Code",
+      "Code": "Code",
+      "sasy-settings": "Settings",
+      "sasy-notes": "Notes",
+      "sasy-calc": "Calculator",
+      "mpv": "Video",
+      "(.*)\\.(.*)": "$2"
+    }
   },
 
   // Music island. Shows only while a music player has a track. Browsers and video players are ignored;

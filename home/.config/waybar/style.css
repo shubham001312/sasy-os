@@ -40,60 +40,32 @@ tooltip label {
   padding: 2px 4px;
 }
 
-/* Workspaces: a dot each. Empty ones are faint, the one you are on is an amber pill with its number. */
-#workspaces {
-  padding: 0 2px;
-}
+/* Left pill: the Sasy button and the name of the app in front, like a menu bar. */
+.modules-left { padding: 0 6px 0 5px; }
 
-#workspaces button {
-  min-width: 8px;
-  min-height: 8px;
-  margin: 16px 4px;
-  padding: 0;
-  border-radius: 10px;
-  background: @mut;
-  transition: min-width 0.28s cubic-bezier(0.3, 1.3, 0.5, 1), background 0.2s;
-}
-
-#workspaces button label {
-  color: transparent;
-  font-size: 1px;
-}
-
-#workspaces button.empty {
-  background: @dim;
-}
-
-#workspaces button:hover {
-  background: @fg;
-  box-shadow: none;
-  text-shadow: none;
-}
-
-#workspaces button.active {
+#custom-sasy {
   min-width: 30px;
-  min-height: 20px;
-  margin: 10px 4px;
+  min-height: 30px;
+  margin: 6px 0;
+  padding: 0;
+  border-radius: 15px;
   background: @accent;
-}
-
-#workspaces button.active label {
   color: @ink;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: background 160ms ease;
 }
-
-#workspaces button.urgent {
-  background: @warn;
-}
+#custom-sasy:hover { background: @fg; }
 
 #window {
-  color: @mut;
-  padding: 0 10px 0 8px;
+  color: @fg;
+  font-weight: 600;
+  padding: 0 10px 0 10px;
 }
 
 window#waybar.empty #window {
-  padding: 0;
+  padding: 0 4px 0 0;
 }
 
 /* Window buttons: minimise, maximise, close */
