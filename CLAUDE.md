@@ -50,6 +50,9 @@ patch the app.
   (music, screenshots, copies via `wl-paste --watch island/clip.sh` (never shows passwords), Bluetooth, charging),
   HomeClock, ControlCenter (IPC `cc`, Super+N; Edit mode saved in `~/.config/sasy/control-centre.json`; pages
   wifi/bluetooth/sound/hotspot; volume to 200% with a reset to 100% on output change; DND = Notifs.dnd, keeps pop-ups out of the island), Launchpad (Super+Space), Screenshot (own picker via KWin ScreenShot2).
+- LIVE SHELL IS A COPY: edits in layer/plasma/shell are NOT live until copied to ~/.config/quickshell/sasy-shell
+  (`cp` the changed files, or ./sasy.sh) and then `systemctl --user restart sasy-shell` (missed on 10 Dec: two
+  "done" changes were never live). Check with `diff -rq layer/plasma/shell ~/.config/quickshell/sasy-shell`.
 - The shell is the user service `sasy-shell.service` (clean session env, Restart=on-failure). After adding a file
   (Quickshell only scans its folder at start): `systemctl --user restart sasy-shell`. NEVER start it with
   `setsid qs` from a Claude shell: apps launched from the dock/start menu then inherit Claude's environment.

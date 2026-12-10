@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
-// Sasy Launchpad for Plasma: all apps in pages, type to search, Enter opens the first match.
-// Built only while open. Open: Super+Space, the Sasy button in the bar, or the dock's grid button.
+// Sasy Launchpad for Plasma: all apps in one scrolling grid, type to search, Enter opens the first match.
+// Open: Super+Space, the Sasy button in the bar, or the dock's grid button.
+// Built once on first open and then only hidden, so it opens at once (icons stay loaded); one short
+// fade + zoom for the whole view (no per-tile animations: those made opening stutter).
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -11,7 +13,12 @@ import Quickshell.Widgets
 Scope {
     id: lp
     property bool open: false
-    onOpenChanged: if (!open) Theme.appDragging = false      // a drag that never finished must not leave it faded
+    property bool built: false                  // the window is built (hidden) soon after start, so even the first open is instant
+    Timer { interval: 4000; running: true; onTriggered: lp.built = true }
+    onOpenChanged: {
+        if (open) built = true
+        else Theme.appDragging = false          // a drag that never finished must not leave it faded
+    }
 
     function pin(id) {
         if (!id) return
@@ -29,18 +36,32 @@ Scope {
     }
 
     LazyLoader {
-        active: lp.open
+        active: lp.built
         PanelWindow {
             id: win
+            // 0 = closed, 1 = open; the window stays mapped until the closing fade ends
+            property real t: 0
+            visible: lp.open || t > 0
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.namespace: "sasy-launchpad"
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+            WlrLayershell.keyboardFocus: lp.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
             anchors { top: true; bottom: true; left: true; right: true }
             // while an app is dragged, the Launchpad fades and lets the pointer reach the dock below
             Region { id: noInput }
             mask: Theme.appDragging ? noInput : null
+
+            NumberAnimation on t { id: openAnim; running: false; to: 1; duration: 200; easing.type: Easing.OutCubic }
+            NumberAnimation on t { id: closeAnim; running: false; to: 0; duration: 130; easing.type: Easing.InCubic }
+            function reveal() {
+                search.text = ""
+                scroller.contentY = 0
+                closeAnim.stop(); openAnim.start()
+                search.forceActiveFocus()
+            }
+            Connections { target: lp; function onOpenChanged() { if (lp.open) win.reveal(); else { openAnim.stop(); closeAnim.start() } } }
+            Component.onCompleted: if (lp.open) reveal()
 
             readonly property var apps: DesktopEntries.applications.values
                 .filter(a => !a.noDisplay)
@@ -51,36 +72,25 @@ Scope {
                 return apps.filter(a => (a.name + " " + (a.genericName ?? "") + " " + (a.keywords ?? []).join(" "))
                     .toLowerCase().includes(q))
             }
+            onShownChanged: scroller.contentY = 0
             readonly property int cols: 7
-            readonly property int rows: 4
-            readonly property int perPage: cols * rows
-            readonly property int pages: Math.max(1, Math.ceil(shown.length / perPage))
-            property int page: 0
-            onShownChanged: page = 0
             function launch(a) { Bridge.launch(a); lp.open = false }
 
             Rectangle {
                 id: shade
                 anchors.fill: parent
                 color: Theme.scrim
-                opacity: 0
-                Component.onCompleted: opacity = 1
-                Behavior on opacity { NumberAnimation { duration: 180 } }
-                MouseArea { anchors.fill: parent; onClicked: lp.open = false
-                            onWheel: w => win.page = Math.max(0, Math.min(win.pages - 1, win.page + (w.angleDelta.y < 0 ? 1 : -1))) }
+                opacity: Theme.appDragging ? 0.15 : win.t
+                MouseArea { anchors.fill: parent; onClicked: lp.open = false }
             }
 
             ColumnLayout {
                 anchors.fill: parent
-                opacity: Theme.appDragging ? 0.12 : 1
-                Behavior on opacity { NumberAnimation { duration: 160 } }
-                anchors.topMargin: 70; anchors.bottomMargin: 50
+                anchors.topMargin: 70; anchors.bottomMargin: 40
                 spacing: 24
-                scale: shade.opacity < 1 ? 0.96 : 1
-                Behavior on scale { SpringAnimation { spring: 4; damping: 0.35; epsilon: 0.002 } }
+                opacity: Theme.appDragging ? 0.12 : win.t
+                scale: 0.96 + 0.04 * win.t
 
-                // (the shade fades too)
-                Binding { target: shade; property: "opacity"; value: 0.15; when: Theme.appDragging }
                 // search pill
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
@@ -99,35 +109,38 @@ Scope {
                                    font: search.font; anchors.verticalCenter: parent.verticalCenter }
                             Keys.onEscapePressed: lp.open = false
                             Keys.onReturnPressed: if (win.shown.length) win.launch(win.shown[0])
-                            Keys.onRightPressed: e => { if (!search.text) win.page = Math.min(win.pages - 1, win.page + 1); else e.accepted = false }
-                            Keys.onLeftPressed: e => { if (!search.text) win.page = Math.max(0, win.page - 1); else e.accepted = false }
+                            Keys.onDownPressed: scroller.flick(0, -1600)
+                            Keys.onUpPressed: scroller.flick(0, 1600)
                         }
                     }
                 }
 
-                // app grid, one page at a time
-                Item {
+                // all apps, one scrolling grid (touchpad two-finger scroll, mouse wheel, Up/Down keys)
+                Flickable {
+                    id: scroller
                     Layout.fillWidth: true; Layout.fillHeight: true
+                    clip: true
+                    contentWidth: width; contentHeight: Math.max(height, grid.height + 20)
+                    boundsBehavior: Flickable.StopAtBounds
+                    // empty space between and around the tiles closes, like the shade
+                    MouseArea { width: scroller.contentWidth; height: scroller.contentHeight; onClicked: lp.open = false }
                     Grid {
                         id: grid
-                        anchors.centerIn: parent
+                        x: (scroller.width - width) / 2; y: 4
                         columns: win.cols
                         rowSpacing: 18; columnSpacing: 26
                         Repeater {
-                            model: win.shown.slice(win.page * win.perPage, (win.page + 1) * win.perPage)
+                            model: win.shown
                             Item {
                                 id: tile
                                 required property var modelData
-                                required property int index
                                 width: 132; height: 126
-                                opacity: 0
-                                Component.onCompleted: appear.start()
-                                NumberAnimation on opacity { id: appear; running: false; to: 1; duration: 220 }
                                 Rectangle { anchors.fill: parent; radius: Theme.radiusNormal
                                             color: tm.containsMouse ? Theme.layer1Hover : "transparent" }
                                 IconImage {
                                     anchors.horizontalCenter: parent.horizontalCenter; y: 10
                                     implicitSize: 72
+                                    asynchronous: true
                                     source: Quickshell.iconPath(tile.modelData.icon, "application-x-executable")
                                     scale: tm.pressed ? 0.9 : (tm.containsMouse ? 1.08 : 1)
                                     Behavior on scale { SpringAnimation { spring: 5; damping: 0.4; epsilon: 0.002 } }
@@ -141,6 +154,7 @@ Scope {
                                 // click: open. Right-click: pin to the dock. Drag: drop it on the dock to pin it there.
                                 MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                             acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                            preventStealing: true        // a drag on a tile pins it; it does not scroll the grid
                                             drag.target: dragProxy
                                             onPressed: dragProxy.Drag.imageSource = Quickshell.iconPath(tile.modelData.icon, "application-x-executable")
                                             onClicked: e => e.button === Qt.RightButton ? lp.pin(tile.modelData.id) : win.launch(tile.modelData) }
@@ -160,23 +174,6 @@ Scope {
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-
-                // page dots (the current one stretches)
-                Row {
-                    Layout.alignment: Qt.AlignHCenter
-                    spacing: 8
-                    visible: win.pages > 1
-                    Repeater {
-                        model: win.pages
-                        Rectangle {
-                            required property int index
-                            width: index === win.page ? 22 : 8; height: 8; radius: 4
-                            color: index === win.page ? Theme.primary : Theme.outlineVariant
-                            Behavior on width { SpringAnimation { spring: 5; damping: 0.4; epsilon: 0.3 } }
-                            MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: win.page = parent.index }
                         }
                     }
                 }
