@@ -348,6 +348,13 @@ step_spare_to_home() {
   [ -e /dev/mapper/sasy-home2 ] || sudo cryptsetup open "$dev" sasy-home2
   local luks; luks="$(sudo cryptsetup luksUUID "$dev")"
   sudo grep -q '^sasy-home2 ' /etc/crypttab || echo "sasy-home2 UUID=$luks none luks" | sudo tee -a /etc/crypttab >/dev/null
+  # Btrfs swap files only work on a one-drive home: the page file (memory step) goes, compressed memory stays
+  if [ -f /home/.swap/swapfile ]; then
+    sudo swapoff /home/.swap/swapfile 2>/dev/null || true
+    sudo sed -i '\#^/home/.swap/swapfile #d' /etc/fstab
+    sudo btrfs subvolume delete /home/.swap
+    echo "Note: the 16 GB page file was removed (Btrfs cannot keep one on two drives); compressed memory stays."
+  fi
   sudo btrfs device add -f /dev/mapper/sasy-home2 /home
   sudo sfdisk --part-type "/dev/$(lsblk -no PKNAME "$dev")" "$(cat "/sys/class/block/$(basename "$dev")/partition")" 0FC63DAF-8483-4772-8E79-3D69D8477DE4
   sudo sfdisk --part-label "/dev/$(lsblk -no PKNAME "$dev")" "$(cat "/sys/class/block/$(basename "$dev")/partition")" "Sasy Home 2"
@@ -496,6 +503,285 @@ step_fixes() {
   fi
   echo "Done."
 }
+# the Sasy start-up screen files (layer/boot/sasy, made by layer/boot/make-boot.sh) -> Plymouth, plus its ending
+# helper and real pixels on big screens. Used by boot-screen (= boot-animation) and boot-look.
+install_boot_theme() {
+  local B="$REPO/layer/boot/sasy" f
+  for f in sasy.plymouth sasy.script hd/loop-000.png qhd/loop-000.png uhd/loop-000.png; do
+    [ -f "$B/$f" ] || { echo "The start-up pictures are missing ($f): run layer/boot/make-boot.sh first. Nothing changed."; return 1; }
+  done
+  grep -q '^fun places()$' "$B/sasy.script" || { echo "sasy.script has no places: run layer/boot/make-boot.sh first. Nothing changed."; return 1; }
+  pkgs plymouth
+  sudo rm -rf /usr/share/plymouth/themes/sasy
+  sudo install -d /usr/share/plymouth/themes/sasy
+  sudo cp -r "$B/." /usr/share/plymouth/themes/sasy/
+  sudo chmod -R a+rX /usr/share/plymouth/themes/sasy
+  # big screens: real pixels (Plymouth would otherwise draw everything twice as big on 4K, and blurry)
+  sudo touch /etc/plymouth/plymouthd.conf
+  sudo grep -q '^\[Daemon\]' /etc/plymouth/plymouthd.conf || printf '[Daemon]\n' | sudo tee -a /etc/plymouth/plymouthd.conf >/dev/null
+  if sudo grep -q '^DeviceScale=' /etc/plymouth/plymouthd.conf; then sudo sed -i 's/^DeviceScale=.*/DeviceScale=1/' /etc/plymouth/plymouthd.conf
+  else sudo sed -i '/^\[Daemon\]/a DeviceScale=1' /etc/plymouth/plymouthd.conf; fi
+  # the ending: just before the password screen, the loader closes into one circle (~1 s; the old two-step
+  # theme's ending took about the same)
+  sudo install -d /opt/sasy /etc/systemd/system/plymouth-quit.service.d
+  sudo tee /opt/sasy/plymouth-ending >/dev/null <<'PE'
+#!/bin/sh
+# Sasy: let the start-up screen play its ending before the password screen (run by plymouth-quit.service)
+plymouth --ping 2>/dev/null || exit 0
+plymouth update --status=sasy-ending
+sleep 1.2
+PE
+  sudo chmod 755 /opt/sasy/plymouth-ending
+  printf '[Service]\nExecStartPre=-/opt/sasy/plymouth-ending\n' | sudo tee /etc/systemd/system/plymouth-quit.service.d/sasy-ending.conf >/dev/null
+  sudo systemctl daemon-reload
+  sudo plymouth-set-default-theme sasy
+}
+step_boot_animation() {
+  say "Start-up screen: SASY in warm colours, a soft glow and the Luma loader (the design you approved on 10 Dec)"
+  echo "  From the power button to the password screen, and when shutting down. Sharp on any screen size. It follows"
+  echo "  the real start-up; at the end the loader closes into one circle (about 1 s). If Home ever needs its"
+  echo "  password, a calm field is shown on the same screen."
+  echo "  What changes: plymouth in the start-up image (with the graphics driver); 'splash' and quiet words on the"
+  echo "  kernel line; the boot menu is hidden (2 seconds; hold Esc right after the ASUS logo to see it)."
+  echo "  Safety: today's working start-up image is kept as 'fallback' in the boot menu > Advanced options,"
+  echo "  and copies of the changed files are kept (*.before-sasy-boot). Undo: ./sasy-root.sh boot-animation-undo"
+  ask "Set it up?" || return 0
+  install_boot_theme || return 1
+  # safety net: the start-up image that works today stays available as the "fallback" boot entry
+  [ -f /boot/initramfs-linux-fallback.img ] || sudo cp /boot/initramfs-linux.img /boot/initramfs-linux-fallback.img
+  [ -f /etc/mkinitcpio.conf.before-sasy-boot ] || sudo cp /etc/mkinitcpio.conf /etc/mkinitcpio.conf.before-sasy-boot
+  [ -f /etc/default/grub.before-sasy-boot ] || sudo cp /etc/default/grub /etc/default/grub.before-sasy-boot
+  local conf_before; conf_before=$(mktemp); cp /etc/mkinitcpio.conf "$conf_before"
+  if ! grep -Eq '^HOOKS=.*\bplymouth\b' /etc/mkinitcpio.conf; then
+    if grep -Eq '^HOOKS=.*\bsystemd\b' /etc/mkinitcpio.conf; then sudo sed -i -E '/^HOOKS=/ s/\bsystemd\b/systemd plymouth/' /etc/mkinitcpio.conf
+    else sudo sed -i -E '/^HOOKS=/ s/\budev\b/udev plymouth/' /etc/mkinitcpio.conf; fi
+  fi
+  grep -Eq '^HOOKS=.*\bplymouth\b' /etc/mkinitcpio.conf || { echo "Could not add plymouth to the start-up image settings. Nothing else changed."; return 1; }
+  # the graphics driver must be in the start-up image so the screen can show early
+  if grep -Eq '^MODULES=\(\)' /etc/mkinitcpio.conf; then
+    sudo sed -i -E 's/^MODULES=\(\)/MODULES=(nvidia nvidia_modeset nvidia_uvm nvidia_drm)/' /etc/mkinitcpio.conf
+  fi
+  if ! sudo mkinitcpio -P; then
+    echo "Building the start-up image failed. Putting the old settings back."
+    sudo cp "$conf_before" /etc/mkinitcpio.conf
+    sudo mkinitcpio -P || echo "IMPORTANT: rebuild failed too. Do NOT restart; tell Claude."
+    return 1
+  fi
+  sudo lsinitcpio /boot/initramfs-linux.img | grep -q 'plymouth/themes/sasy/hd/loop-000.png' \
+    && echo "Check: the new start-up screen is in the start-up image." || echo "Note: the pictures were not found in the start-up image."
+  # kernel line: "splash" and no text (cursor, udev and status lines); quiet boot menu (no other system to look for)
+  [ -f /etc/default/grub.before-sasy-boot ] || sudo cp /etc/default/grub /etc/default/grub.before-sasy-boot
+  local w
+  for w in splash vt.global_cursor_default=0 rd.udev.log_level=3 systemd.show_status=auto; do
+    grep -Eq "^GRUB_CMDLINE_LINUX_DEFAULT=.*(\"| )${w//./\\.}(\"| )" /etc/default/grub || \
+      sudo sed -i -E "s/^(GRUB_CMDLINE_LINUX_DEFAULT=\")([^\"]*)\"/\\1\\2 $w\"/" /etc/default/grub
+  done
+  sudo sed -i -E 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/; s/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=hidden/; s/^GRUB_DISABLE_OS_PROBER=.*/GRUB_DISABLE_OS_PROBER=true/' /etc/default/grub
+  grep '^GRUB_CMDLINE_LINUX_DEFAULT=' /etc/default/grub
+  sudo grub-mkconfig -o /boot/grub/grub.cfg
+  if sudo grep -q 'fallback' /boot/grub/grub.cfg; then echo "Check: the fallback entry is in the boot menu."; else echo "Note: no fallback entry was made."; fi
+  echo "Done. Restart to see it."
+  echo "If start-up ever hangs: hold Esc after the ASUS logo > Advanced options > the 'fallback initramfs' line."
+  echo "Then run ./sasy-root.sh boot-animation-undo."
+}
+step_boot_polish() {
+  say "Smoother start-up: one password, no text, no black flashes, your emblem as your picture"
+  echo "  1. Home is unlocked by the laptop's security chip (TPM 2.0), so you type only your login password."
+  echo "     Home stays encrypted: taken out of this laptop, the drive cannot be read. Your Home password keeps"
+  echo "     working as a backup (it is asked if the chip ever says no, e.g. after a BIOS update)."
+  echo "     You type your Home password once now, to allow the chip."
+  echo "  2. No 'Loading Linux...' text and no blinking cursor at start-up."
+  echo "  3. The login screen runs on Wayland like Sasy (no black flash when it starts), with your emblem as"
+  echo "     your profile picture."
+  echo "  Safety: copies of every changed file are kept (*.before-sasy-polish). Undo: ./sasy-root.sh boot-polish-undo"
+  ask "Set it up?" || return 0
+  # --- 1. the chip unlocks Home
+  local line dev
+  line=$(sudo awk '$1=="sasy-home"' /etc/crypttab)
+  [ -n "$line" ] || { echo "sasy-home is not in /etc/crypttab. Nothing changed."; return 1; }
+  dev=$(echo "$line" | awk '{print $2}'); case "$dev" in UUID=*) dev="/dev/disk/by-uuid/${dev#UUID=}";; esac
+  [ -f /etc/crypttab.before-sasy-polish ] || sudo cp /etc/crypttab /etc/crypttab.before-sasy-polish
+  if sudo cryptsetup luksDump "$dev" | grep -q 'systemd-tpm2'; then echo "The chip is already allowed."
+  else
+    echo "Type your Home (disk) password:"
+    sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 "$dev" || { echo "The chip could not be set up. Nothing else changed."; return 1; }
+  fi
+  sudo awk 'BEGIN{OFS="\t"} $1=="sasy-home" && $4 !~ /tpm2-device/ { if ($3=="") $3="none"; $4 = ($4=="" ? "tpm2-device=auto" : $4",tpm2-device=auto") } {print}' \
+    /etc/crypttab | sudo tee /etc/crypttab.new >/dev/null && sudo mv /etc/crypttab.new /etc/crypttab
+  sudo awk '$1=="sasy-home"' /etc/crypttab
+  # --- 2. no text: the boot menu's "Loading Linux / initial ramdisk" lines, and kernel messages + cursor
+  sudo install -d /opt/sasy
+  sudo tee /opt/sasy/grub-quiet >/dev/null <<'GQ'
+#!/bin/sh
+# Sasy: the boot menu does not print "Loading Linux ..." (re-applied after grub updates by a pacman hook)
+sed -i '/^[[:space:]]*echo[[:space:]].*echo "\$message" | grub_quote/d' /etc/grub.d/10_linux
+GQ
+  sudo chmod 755 /opt/sasy/grub-quiet
+  [ -f /etc/grub.d/10_linux.before-sasy-polish ] || sudo cp /etc/grub.d/10_linux /etc/grub.d/10_linux.before-sasy-polish
+  sudo /opt/sasy/grub-quiet
+  sudo install -d /etc/pacman.d/hooks
+  printf '[Trigger]\nOperation = Install\nOperation = Upgrade\nType = Package\nTarget = grub\n\n[Action]\nDescription = Sasy: quiet boot menu\nWhen = PostTransaction\nExec = /bin/sh -c "/opt/sasy/grub-quiet && grub-mkconfig -o /boot/grub/grub.cfg"\n' |
+    sudo tee /etc/pacman.d/hooks/sasy-grub-quiet.hook >/dev/null
+  [ -f /etc/default/grub.before-sasy-polish ] || sudo cp /etc/default/grub /etc/default/grub.before-sasy-polish
+  for w in vt.global_cursor_default=0 rd.udev.log_level=3 systemd.show_status=auto; do
+    grep -Eq "^GRUB_CMDLINE_LINUX_DEFAULT=.*${w//./\\.}" /etc/default/grub || \
+      sudo sed -i -E "s/^(GRUB_CMDLINE_LINUX_DEFAULT=\")([^\"]*)\"/\\1\\2 $w\"/" /etc/default/grub
+  done
+  sudo grub-mkconfig -o /boot/grub/grub.cfg
+  sudo grep -c 'Loading Linux' /boot/grub/grub.cfg | sed 's/^/Loading lines left in the boot menu (should be 0): /'
+  # --- 3. login screen on Wayland, with your picture
+  [ -f /etc/sddm.conf.d/10-wayland.conf ] || printf '[General]\nDisplayServer=wayland\nGreeterEnvironment=QT_WAYLAND_SHELL_INTEGRATION=layer-shell\n\n[Wayland]\nCompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1\n' |
+    sudo tee /etc/sddm.conf.d/10-wayland.conf >/dev/null
+  if [ -f "$HOME/.local/share/sasy/avatar.png" ]; then
+    sudo install -d /var/lib/AccountsService/icons /var/lib/AccountsService/users
+    sudo install -m 644 "$HOME/.local/share/sasy/avatar.png" "/var/lib/AccountsService/icons/$USER"
+    if sudo test -f "/var/lib/AccountsService/users/$USER" && sudo grep -q '^Icon=' "/var/lib/AccountsService/users/$USER"; then
+      sudo sed -i "s|^Icon=.*|Icon=/var/lib/AccountsService/icons/$USER|" "/var/lib/AccountsService/users/$USER"
+    elif sudo test -f "/var/lib/AccountsService/users/$USER"; then
+      echo "Icon=/var/lib/AccountsService/icons/$USER" | sudo tee -a "/var/lib/AccountsService/users/$USER" >/dev/null
+    else printf '[User]\nIcon=/var/lib/AccountsService/icons/%s\n' "$USER" | sudo tee "/var/lib/AccountsService/users/$USER" >/dev/null; fi
+  fi
+  echo "Done. Restart: no Home password this time, only your login password."
+  echo "If the login screen does not appear: press Ctrl+Alt+F3, log in there, run ./sasy-root.sh boot-polish-undo"
+}
+step_boot_polish_undo() {
+  say "Undo the smoother start-up (Home password asked again at start-up; login screen back on X11)"
+  ask "Undo it?" || return 0
+  [ -f /etc/crypttab.before-sasy-polish ] && sudo cp /etc/crypttab.before-sasy-polish /etc/crypttab
+  local dev; dev=$(sudo awk '$1=="sasy-home"{print $2}' /etc/crypttab); case "$dev" in UUID=*) dev="/dev/disk/by-uuid/${dev#UUID=}";; esac
+  [ -n "$dev" ] && sudo systemd-cryptenroll --wipe-slot=tpm2 "$dev"
+  sudo rm -f /etc/sddm.conf.d/10-wayland.conf /etc/pacman.d/hooks/sasy-grub-quiet.hook
+  [ -f /etc/grub.d/10_linux.before-sasy-polish ] && sudo cp /etc/grub.d/10_linux.before-sasy-polish /etc/grub.d/10_linux
+  [ -f /etc/default/grub.before-sasy-polish ] && sudo cp /etc/default/grub.before-sasy-polish /etc/default/grub
+  sudo grub-mkconfig -o /boot/grub/grub.cfg
+  echo "Done. Restart to get the old way back."
+}
+step_boot_look() {
+  say "Update the start-up look: the SASY start-up screen, then the Sasy password screen"
+  echo "  1. Start-up screen: SASY in warm colours, a soft glow and the Luma loader (follows the real loading)."
+  echo "  2. Password screen: the Sasy theme (the emblem glides into place; your password charges a sword). NumLock on."
+  echo "  Needs: ./sasy-root.sh boot-animation was done before. Undo of the password screen: ./sasy-root.sh boot-look-undo"
+  ask "Set it up?" || return 0
+  [ -f "$REPO/layer/sddm/sasy/emblem.png" ] || { echo "layer/sddm/sasy/emblem.png is missing. Nothing changed."; return 1; }
+  # 1. start-up screen
+  install_boot_theme || return 1
+  sudo mkinitcpio -P || { echo "IMPORTANT: building the start-up image failed. Do NOT restart; tell Claude."; return 1; }
+  # 2. password screen
+  local len old
+  old=$(sed -n 's/^passLength=//p' /usr/share/sddm/themes/sasy/theme.conf.user 2>/dev/null | head -1)
+  echo
+  echo "  The sword on the password screen can be FULL exactly at your password's last character."
+  echo "  For that, type how many characters your login password has (only the number is kept, never the password)."
+  echo "  Note: someone watching you type could then see the length. Press Enter alone to skip${old:+ (now: $old)}."
+  read -r -p "  Number of characters: " len
+  case "$len" in ''|*[!0-9]*) len="$old";; esac
+  sudo rm -rf /usr/share/sddm/themes/sasy
+  sudo mkdir -p /usr/share/sddm/themes/sasy
+  sudo cp "$REPO"/layer/sddm/sasy/* /usr/share/sddm/themes/sasy/
+  if [ -n "$len" ] && [ "$len" -gt 0 ] 2>/dev/null; then
+    printf '[General]\npassLength=%s\n' "$len" | sudo tee /usr/share/sddm/themes/sasy/theme.conf.user >/dev/null
+    echo "  The sword is full at $len characters."
+  fi
+  sudo chmod -R a+rX /usr/share/sddm/themes/sasy
+  [ -f /etc/sddm.conf.d/sasy.conf.before-sasy-look ] || sudo cp /etc/sddm.conf.d/sasy.conf /etc/sddm.conf.d/sasy.conf.before-sasy-look 2>/dev/null || true
+  printf '[Theme]\nCurrent=sasy\nCursorTheme=breeze_cursors\n' | sudo tee /etc/sddm.conf.d/sasy.conf >/dev/null
+  printf '[General]\nNumlock=on\n' | sudo tee /etc/sddm.conf.d/20-numlock.conf >/dev/null     # NumLock on at the password screen
+  echo "Done. Restart to see it."
+  echo "If the password screen does not appear: Ctrl+Alt+F3, log in there, run ./sasy-root.sh boot-look-undo"
+}
+step_boot_look_undo() {
+  say "Go back to the plain (Breeze) password screen"
+  ask "Undo it?" || return 0
+  printf '[Theme]\nCurrent=breeze\nCursorTheme=breeze_cursors\n' | sudo tee /etc/sddm.conf.d/sasy.conf >/dev/null
+  echo "Done. The plain password screen is back at the next restart."
+}
+step_boot_animation_undo() {
+  say "Remove the start-up screen and go back to the plain start-up"
+  ask "Undo it?" || return 0
+  # only what boot-animation added is taken back (an older undo restored whole files and lost boot-polish's lines)
+  sudo sed -i -E '/^HOOKS=/ s/ plymouth\b//' /etc/mkinitcpio.conf
+  sudo sed -i -E 's/^MODULES=\(nvidia nvidia_modeset nvidia_uvm nvidia_drm\)$/MODULES=()/' /etc/mkinitcpio.conf
+  sudo sed -i -E '/^GRUB_CMDLINE_LINUX_DEFAULT=/ s/ splash\b//; s/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=5/; s/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=menu/' /etc/default/grub
+  sudo rm -f /etc/systemd/system/plymouth-quit.service.d/sasy-ending.conf
+  sudo systemctl daemon-reload
+  sudo mkinitcpio -P
+  sudo grub-mkconfig -o /boot/grub/grub.cfg
+  echo "Done. The plain start-up is back (plymouth stays installed but unused)."
+}
+step_memory() {
+  say "Memory like Windows: compressed memory + a page file, so a full memory slows apps down instead of freezing"
+  echo "  1. compressed memory (zram, up to 8 GB): used first, fast, like Windows' memory compression"
+  echo "  2. a 16 GB page file on your home drive (/home/.swap, encrypted with it, not in the snapshots)"
+  echo "  3. Linux keeps the memory of running apps, so the screen does not stall when memory is full"
+  echo "  Nothing closes your apps and there are no pop-ups. Undo: ./sasy-root.sh memory-undo"
+  ask "Set it up?" || return 0
+  pkgs zram-generator
+  sudo tee /etc/systemd/zram-generator.conf >/dev/null <<'Z'
+# Sasy memory: compressed swap in RAM, used before the page file
+[zram0]
+zram-size = min(ram / 2, 8192)
+compression-algorithm = zstd
+swap-priority = 100
+Z
+  # Arch wiki zram values; page-cluster 0 also suits the NVMe page file
+  sudo tee /etc/sysctl.d/99-sasy-memory.conf >/dev/null <<'S'
+# Sasy memory (zram first, then the page file)
+vm.swappiness = 180
+vm.watermark_boost_factor = 0
+vm.watermark_scale_factor = 125
+vm.page-cluster = 0
+S
+  # MGLRU: keep the last second of every app's working set in memory (stops the freeze when memory is full)
+  echo 'w- /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000' | sudo tee /etc/tmpfiles.d/sasy-memory.conf >/dev/null
+  # the page file: its own Btrfs subvolume, so snapper's home snapshots skip it (an active swap file blocks them)
+  if [ ! -f /home/.swap/swapfile ]; then
+    [ -d /home/.swap ] || sudo btrfs subvolume create /home/.swap
+    sudo btrfs filesystem mkswapfile --size 16g --uuid clear /home/.swap/swapfile
+  fi
+  grep -q '^/home/.swap/swapfile ' /etc/fstab || \
+    echo '/home/.swap/swapfile none swap defaults,pri=10,nofail 0 0' | sudo tee -a /etc/fstab >/dev/null
+  sudo systemctl daemon-reload
+  sudo systemctl start systemd-zram-setup@zram0.service
+  sudo swapon /home/.swap/swapfile 2>/dev/null || true
+  sudo sysctl -q --system
+  sudo systemd-tmpfiles --create /etc/tmpfiles.d/sasy-memory.conf
+  echo; swapon --show; echo "kept-in-memory time: $(cat /sys/kernel/mm/lru_gen/min_ttl_ms) ms"
+}
+step_memory_undo() {
+  say "Removing Sasy memory (compressed memory + page file)"
+  ask "Undo it?" || return 0
+  sudo swapoff /home/.swap/swapfile 2>/dev/null || true
+  sudo sed -i '\#^/home/.swap/swapfile #d' /etc/fstab
+  [ -d /home/.swap ] && sudo btrfs subvolume delete /home/.swap
+  sudo swapoff /dev/zram0 2>/dev/null || true
+  sudo systemctl stop systemd-zram-setup@zram0.service || true
+  sudo rm -f /etc/systemd/zram-generator.conf /etc/sysctl.d/99-sasy-memory.conf /etc/tmpfiles.d/sasy-memory.conf
+  sudo pacman -Rns --noconfirm zram-generator || true
+  sudo sysctl -q -w vm.swappiness=60 vm.watermark_boost_factor=15000 vm.watermark_scale_factor=10 vm.page-cluster=3
+  echo 0 | sudo tee /sys/kernel/mm/lru_gen/min_ttl_ms >/dev/null
+  sudo systemctl daemon-reload
+  echo "Done: no swap, normal memory settings."
+}
+step_keyboard() {
+  say "Typing like a Mac: a held letter or number types once (no more \"ssssss\")"
+  echo "  - Backspace, Delete, arrows, Space and symbols still repeat when held (after 0.5 s)"
+  echo "  - copies two small keyboard files to /etc/xkb (KWin cannot read them from your home folder)"
+  echo "  - switch it in Sasy Settings > Keyboard & Touchpad, or: sasy-typing letters repeat|norepeat"
+  ask "Set it up?" || return 0
+  sudo install -D -m 644 "$REPO/layer/xkb/rules/evdev" /etc/xkb/rules/evdev
+  sudo install -D -m 644 "$REPO/layer/xkb/symbols/sasy" /etc/xkb/symbols/sasy
+  "$HOME/.local/bin/sasy-typing" apply
+  echo "Done. Log out and back in once (KWin only finds /etc/xkb when it starts); then a held letter types once."
+}
+
+step_keyboard_undo() {
+  say "Removing the Sasy keyboard files (held letters repeat again)"
+  ask "Undo it?" || return 0
+  "$HOME/.local/bin/sasy-typing" letters repeat || true
+  sudo rm -f /etc/xkb/rules/evdev /etc/xkb/symbols/sasy
+  sudo rmdir /etc/xkb/rules /etc/xkb/symbols /etc/xkb 2>/dev/null || true
+}
+
 list() {
   cat <<'L'
 Steps (run in this order, one at a time):
@@ -520,6 +806,11 @@ Steps (run in this order, one at a time):
  19. ./sasy-root.sh hardware       camera app, Wi-Fi country rules, hardware check tools
  20. ./sasy-root.sh store          app store (Discover), Windows apps (Bottles), AppImage support, optional Steam
  21. ./sasy-root.sh fixes          safety fixes from the code review (start-up wait, private backups, firewall)
+ 22. ./sasy-root.sh boot-screen     Sasy start-up screen (SASY, glow, Luma loader) instead of a black screen (undo: boot-animation-undo)
+ 23. ./sasy-root.sh boot-polish     one password (the chip unlocks Home), no start-up text, Wayland login (undo: boot-polish-undo)
+ 24. ./sasy-root.sh boot-look       the start-up screen + the Sasy password screen, NumLock on (undo: boot-look-undo)
+ 25. ./sasy-root.sh memory          memory like Windows: compressed memory + 16 GB page file, no freezes (undo: memory-undo)
+ 26. ./sasy-root.sh keyboard        typing like a Mac: a held letter types once (undo: keyboard-undo)
 L
 }
 
@@ -546,5 +837,15 @@ case "${1:-list}" in
   hardware) step_hardware;;
   store) step_store;;
   fixes) step_fixes;;
+  boot-animation|boot-screen) step_boot_animation;;
+  boot-polish) step_boot_polish;;
+  boot-look) step_boot_look;;
+  boot-look-undo) step_boot_look_undo;;
+  boot-polish-undo) step_boot_polish_undo;;
+  boot-animation-undo) step_boot_animation_undo;;
+  memory) step_memory;;
+  memory-undo) step_memory_undo;;
+  keyboard) step_keyboard;;
+  keyboard-undo) step_keyboard_undo;;
   *) list; exit 2;;
 esac

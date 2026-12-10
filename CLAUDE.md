@@ -4,6 +4,11 @@ You are running on Shubham's own laptop (ASUS TUF A15 FA506NCR, NVIDIA, 1920x108
 Sasy is his personal desktop: KDE Plasma 6.8 (KWin) with Sasy's own shell on top, drawn by Quickshell.
 The old Hyprland + end-4 Sasy was removed on 8 Dec 2026 (his choice: Plasma for reliability, "this will be the only one").
 
+## When he says "check the issues"
+Read `logs/issues.log` and the `logs/details/` files it points to, fix what is Sasy's, then move each fixed line to
+`logs/fixed.log` with the date and what was done. Third-party app bugs (e.g. Filelight's Qt crash): say so, do not
+patch the app.
+
 ## How to talk to him
 - Short, simple words, the point first, step by step.
 - Never say something works unless you checked it on this laptop. Say "not tested" otherwise.
@@ -24,7 +29,7 @@ The old Hyprland + end-4 Sasy was removed on 8 Dec 2026 (his choice: Plasma for 
 - The system partition p8 (50 GB) holds only the OS. Downloads, projects, node_modules, caches and games go in
   /home (the big drive once windows-to-home is done). npm global prefix is ~/.local; Flatpaks with --user; pacman
   cache auto-cleaned (paccache -k2, tidy step). Small Sasy system files stay in /opt/sasy. Keep installs lean.
-- Colours: no yellow. Calm, premium, Sasy's own look (not a Mac copy, no Mac icons). Sasy Royal wallpaper,
+- Colours: no BRIGHT yellow (the yellow Claude used early on; his words, 9 Dec: warm orange/amber like the boot design is fine). Calm, premium, Sasy's own look (not a Mac copy, no Mac icons). Sasy Royal wallpaper,
   sapphire/indigo, frosted glass bar and dock, smooth but light spring animation. Performance and reliability first.
 - Steps needing his password are in `./sasy-root.sh`; never run them without him. Never pass `--accept-tos` to warp-cli.
 - Screenshots for checking: KWin ScreenShot2 CaptureArea, only small strips (bar, dock, control centre). A full
@@ -86,6 +91,12 @@ The old Hyprland + end-4 Sasy was removed on 8 Dec 2026 (his choice: Plasma for 
 - Level pop-up: island "osd" event for volume/mute (Pipewire signals), mic mute, brightness (gdbus monitor
   org.kde.ScreenBrightness -> brightnessctl -m); skipped while the control centre is open (Theme.panelOpen) and
   during notif/shot events. Plasma's own OSD is off (plasmarc [OSD] Enabled=false).
+- Held keys (10 Dec): ALL keys repeat, only after 500 ms (was 250 ms: the accidental "ssssss"). HIS WORDS: "it should
+  repeat, I just wanted that delay" (he does NOT want the Mac way). Optional Mac way stays as a switch in Settings >
+  Keyboard & Touchpad ("Repeat letters when held", wait Short/Normal/Long, try-it box): xkb option `sasy:norepeat`
+  (layer/xkb -> /etc/xkb, installed by him with `./sasy-root.sh keyboard`; KWin has cap_sys_nice so libxkbcommon
+  ignores ~/.config/xkb, and it only adds /etc/xkb if it existed when KWin started). `sasy-typing letters|wait|apply|
+  status` (choice in ~/.config/sasy/typing, default repeat/500; KWin reloads kxkbrc only on a real `--notify` change).
 - No typing beeps: kaccessrc Bell SystemBell=false, kitty enable_audio_bell no.
 - Code review of 9 Dec (Sonnet-class job; 20 findings, fixed): crypttab guards need sudo; /home mounts as
   /dev/mapper/sasy-home with x-systemd.device-timeout=0 (by-UUID gave up after 90 s); spare-to-home resumes;
@@ -104,6 +115,95 @@ The old Hyprland + end-4 Sasy was removed on 8 Dec 2026 (his choice: Plasma for 
 - Mode switching: ThemeSwitch.qml (Events.themeToggle / IPC `theme toggle`) grows a circle in the new mode's colour,
   sun <-> moon, runs sasy-theme behind it. Events.info(icon, title, sub) = short island pop-up for switches (DND,
   caffeine, night light, game mode, auto-arrange, ASUS profile).
+- Settings app: Settings.qml (FloatingWindow; IPC `settings launch|open <section>|close` (never name an IPC function "show": the qs CLI eats it); app entry sasy-settings.desktop,
+  Plasma's own app is renamed "Plasma Settings"). Sections reuse the control centre's pages through cc.pageFor(name)
+  (PageTop hides itself when cc.page is ""), plus firewall, display, input (key cheat sheet), storage, look, notif,
+  wellbeing, apps, security, about, advanced (all KCMs with their own icon from bridge/settings.py ICONS).
+  Test new QML in an isolated copy first (`qs -p <copy>` with a tiny shell.qml): a load error takes the bar down.
+- Sasy's own app windows are Quickshell windows (class org.quickshell): kwin-bridge.js SASY_APPS maps them by
+  title to an app id ("Settings" -> sasy-settings) for the DOCK only (windows list). The bar text and screen time
+  keep the raw class on purpose (he did not want those to change, 9 Dec). Add new Sasy
+  app windows there. `qs ipc call dock items` lists the dock's apps and icons (for testing).
+- Digital Wellbeing: bridge.py counts the front app in 30 s steps while unlocked -> ~/.local/share/sasy/screentime/<day>.json.
+- Icon theme rule: never ship icon names that are prefixes of other names (preferences-system, preferences-desktop,
+  folder-open). KDE falls back inside the Sasy theme first, so every Plasma settings icon became the same gear.
+- Boot look: being REDONE (9 Dec evening, his wish): minimal, calm and premium, Mac-like; NOT his wolf picture and no wolf at all.
+  Rejected the same evening: split orb, S with spark, ring S, plain S, hexagon S, thin "sasy"/"S A S Y" wordmarks,
+  line wolf, crown, gem, dawn, moon+star, S in circle. Show ideas as separate full-screen pictures, never one sheet.
+  Old design (still installed until replaced):
+  layer/boot/SasyMark.qml animates his emblem (a wolf medallion from Pinterest, recoloured deep blue; original in
+  ~/Pictures/sasy-boot; emblem.png + sword-mask.png + the frames are gitignored: third-party art, never push it):
+  blue flame aura (aura.frag -> qsb), heartbeat, the SWORD CHARGES as the progress sign (no bar/spinner; its light
+  must stay on the blade and never cover the wolf), shock ring when full. After login: KSplash
+  org.sasy.royal/contents/splash/Splash.qml (real progress from `stage`, quiet backdrop of glow/mist/sparks,
+  welcome lines from welcome.js; NOT USED since 9 Dec, KSplash is off). Start-up: Plymouth
+  two-step theme layer/boot/sasy, 72 PNG8 frames from make-boot-frames.sh, black background, blue password prompt;
+  `./sasy-root.sh boot-animation` (plymouth hook after systemd, `splash`, hidden GRUB 2 s, keeps
+  initramfs-linux-fallback.img + *.before-sasy-boot; undo: boot-animation-undo). Preview: `ksplashqml org.sasy.royal --test`.
+  Showing him still test frames looks "not smooth": always play the real animation, and say so first.
+  His emblem is also THE Sasy OS logo (his words, 9 Dec): bar start button + Settings (shell/assets/sasy-emblem.png),
+  profile picture (~/.face.icon, AccountsService), About page (kcm-about-distrorc). The live wallpaper and the
+  after-login KSplash animation were REMOVED on 9 Dec (his choice: too heavy; ksplashrc Engine=none). `./sasy-root.sh boot-polish` (his choice: ONE password): TPM2 (PCR 7) unlocks
+  sasy-home (crypttab tpm2-device=auto; Home password stays as backup), GRUB "Loading Linux" lines removed
+  (/opt/sasy/grub-quiet + pacman hook), quiet kernel line, SDDM Wayland greeter. spare-to-home must then also
+  enroll TPM2 on sasy-home2, or it asks a password again.
+- Performance plan (10 Dec, made WITH him, one step at a time, he says yes before each; plan file in
+  ~/.claude/plans/): his work = builds, many tabs, games, local AI; NO pop-ups ("Windows never made me think about it").
+  1. DONE `./sasy-root.sh memory` (he ran it 10 Dec 08:17): zram 8 GB prio 100 + 16 GB page file
+     /home/.swap/swapfile (own Btrfs subvolume, so snapper skips it; fstab pri=10) + swappiness 180 + MGLRU
+     min_ttl_ms 1000. No earlyoom, no app closing. spare-to-home removes the page file first (Btrfs swap = one drive).
+  2. DONE: asusd already switches Performance on the charger / Quiet on battery, but only on plug events;
+     user unit sasy-power.service sets Performance (asusctl + powerprofilesctl) at login when on the charger.
+  3. DONE ~/.config/chromium-flags.conf: video decoding on the NVIDIA chip. VERIFIED 10 Dec: media-internals shows
+     VaapiVideoDecoder (4K AV1). YouTube drops the video track in background tabs, so test with the tab in front.
+  4. DONE: NVIDIA Linux does not page graphics memory to RAM on Wayland like Windows (forums, egl-wayland #185).
+     ~/.nv/nvidia-application-profiles-rc (repo home/.nv, copied by sasy.sh): GLVidHeapReuseRatio 0 ("No VidMem
+     Reuse") for qs and chromium, as NVIDIA ships for kwin/plasmashell/Xwayland. When local AI comes back: keep 1 GB free.
+- 10 Dec morning, HIS DECISION: everything Claude did in the night of 9-10 Dec (22:32 to morning) was REMOVED,
+  with no backups kept: Aura redesign, Sasy AI (+ engine + key), Alarm, Widgets, guardrails (sasy-guard,
+  session.slice, earlyoom, zram, sysctl), hidden-run.sh, Away.qml, login-screen redesign, test tools. Repo and live
+  files = the home snapshot of 10 Dec 00:00. ONLY the new start-up screen (below) was kept. Do not bring any of it
+  back unless he asks.
+- Start-up screen (Plymouth), APPROVED 10 Dec ("approved"): the word "SASY" in Unbounded SemiBold (600), letter gap 38,
+  warm grainy gradient inside the letters after his reference picture (dark top-left, red-orange, amber, teal
+  bottom-right), grain STILL (moving grain rejected), polished edges, a soft warm glow behind that grows with the real
+  progress, fast intro (~0.7 s: letters come into focus while they close up), below: the "Luma Spin" loader
+  (21st.dev, his pick) in cream/amber that ends by closing into one circle, pulse, fade. Rejected on the way: any
+  wolf/emblem/logo, invented marks, background details (horizon, dust, lights), light streams under the letters,
+  liquid glass. Colours: warm orange/amber is fine, only the early BRIGHT yellow is banned.
+  Source of truth: layer/boot/design/boot-design.qml (live preview: `qml boot-design.qml`). layer/boot/make-boot.sh
+  renders every layer from it via design/render.sh + export.qml inside a hidden virtual screen (its runner
+  layer/hidden-run.sh was removed with the rest of the night's work on 10 Dec; re-rendering needs a new, GPU-free one) at 1920x1080, 2560x1440 and 3840x2160 ->
+  layer/boot/sasy/{hd,qhd,uhd} (glow, letters sharp/blur/bright, 150 loop + 10x54 ending frames) and writes the
+  places into sasy.script. Never render on his real screen (a flickering window upset him, 10 Dec) and never load
+  hundreds of pictures in one magick call (`-evaluate-sequence` over 690 frames took 10 GB and was OOM-killed).
+  Blurs/grain in the design scale with the screen (br()/bm(): Qt's blurMax stops at 64, blurMultiplier beyond).
+  sasy.script picks the closest set, scales once at load, centres; the ending starts on status "sasy-ending" sent
+  by /opt/sasy/plymouth-ending (ExecStartPre drop-in of plymouth-quit.service, waits 1.2 s). DeviceScale=1 in
+  plymouthd.conf (no blurry 2x on 4K). Live test with the real plymouthd, no password: `layer/boot/preview.sh [s]`.
+  Install: `./sasy-root.sh boot-screen` (= boot-animation; also re-adds splash + quiet kernel words). INSTALLED by him on
+  10 Dec 01:03 (`./sasy-root.sh boot-screen`). The undo now only removes its own lines (the old one restored whole
+  files and dropped boot-polish's kernel words). Showing him still test frames looks "not smooth": always play it.
+  Old emblem design (replaced): layer/boot/SasyMark.qml etc. (wolf medallion from Pinterest; emblem.png,
+  sword-mask.png and frames are gitignored third-party art, never push it). KSplash is off (ksplashrc Engine=none).
+  His emblem is also THE Sasy OS logo (his words, 9 Dec): bar start button + Settings (shell/assets/sasy-emblem.png),
+  profile picture (~/.face.icon, AccountsService), About page (kcm-about-distrorc). The live wallpaper and the
+  after-login KSplash animation were REMOVED on 9 Dec (his choice: too heavy; ksplashrc Engine=none). `./sasy-root.sh boot-polish` (his choice: ONE password): TPM2 (PCR 7) unlocks
+  sasy-home (crypttab tpm2-device=auto; Home password stays as backup), GRUB "Loading Linux" lines removed
+  (/opt/sasy/grub-quiet + pacman hook), quiet kernel line, SDDM Wayland greeter. spare-to-home must then also
+  enroll TPM2 on sasy-home2, or it asks a password again.
+- Bar/dock show on an EMPTY desktop = Bridge.empty (no open window on the workspace), not "no focused window" (a Sasy
+  panel taking focus popped the dock). The bar floats and auto-hides (default); moving windows out of its way was
+  tried and rejected the same day; opt-in "Always shown" bar (~/.config/sasy/bar = fixed) keeps its own space.
+- Battery: "plugged" = Charging | PendingCharge | FullyCharged (his 80% limit holds it at pending-charge, which looked
+  unplugged): green + bolt in the bar, one sweep on plug-in; NumLock on at
+  start (kcminputrc NumLock=0, sddm Numlock=on). Notifs entries are matched by id (model rows are copies).
+- Health + issue log (9 Dec, his wish "all should be logged"): user service sasy-health (home/.local/bin/sasy-health)
+  follows the journal -> ~/sasy-os/logs/issues.log (gitignored; each line has Reason + Log = details/<file> with
+  the backtrace or journal around it; README.md there; `sasy-issues [all|open]`): shell errors, Sasy service
+  failures, app core dumps (pop-up), graphics-memory errors. qs "Could not create EGL surface" (GPU memory ran out
+  on 9 Dec: bar+dock vanished, display settings drew broken) -> it restarts sasy-shell (max once a minute).
+  Apps start via Bridge.run() = systemd-run --user --scope in app.slice, so a shell restart never kills them.
 - Auto-arrange (Krohnkite) is OFF by default since 9 Dec (resized windows snapped back); control-centre tile "tiling".
 - Krohnkite: tiledWindowsLayer/floatedWindowsLayer = 1 (Normal). Its default 0 sets keepBelow on tiled windows, so
   Alt+Tab/dock picks stayed under floating ones (found 8 Dec). Note: Quickshell layer surfaces show up in KWin scripts
@@ -144,5 +244,5 @@ his Wi-Fi). Status must check /proc/<pid>, not kill -0 (hostapd runs as root). A
 1. Sasy lock screen: Plasma 6.8 ignores custom lock screens (tested 8 Dec: theme and --shell packages both ignored;
    KDE keeps it locked down for security). Only its wallpaper is Sasy. Do not override the system shell package.
 3. Widgets he can add, hide and customise.
-4. Alarm, digital wellbeing (screen-time).
+4. Alarm.
 5. Sasy AI with NVIDIA as the default AI option.

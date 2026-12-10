@@ -53,7 +53,13 @@ Scope {
             required property var modelData
             screen: modelData
             color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
+            // Default (his choice, 9 Dec, after trying windows that move out of the way: "keep the bar as it was"):
+            // the bar floats over windows and hides by itself; no window is ever moved or resized for it.
+            // Only the opt-in "Always shown" bar (Theme.barFixed) keeps its own space.
+            exclusionMode: Theme.barFixed ? ExclusionMode.Normal : ExclusionMode.Ignore
+            exclusiveZone: Theme.barFixed && !Bridge.fullscreen ? Theme.barHeight + 2 * Theme.barInset : 0
+            onExclusiveZoneChanged: if (exclusiveZone > 0) fitLater.restart()
+            Timer { id: fitLater; interval: 400; onTriggered: Bridge.fitAll() }
             WlrLayershell.namespace: "sasy-bar"
             WlrLayershell.layer: WlrLayer.Top
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -71,7 +77,7 @@ Scope {
             property bool held: false
             Connections { target: Theme; function onCapturingChanged() { if (Theme.capturing) win.held = win.live } }
             readonly property bool shown: Theme.capturing ? held : live
-            readonly property bool live: !Bridge.fullscreen && (hovered || Bridge.title === "" || root.cc.open || root.launchpad.open || (root.calendar?.open ?? false))
+            readonly property bool live: !Bridge.fullscreen && (Theme.barFixed || hovered || Bridge.empty || root.cc.open || root.launchpad.open || (root.calendar?.open ?? false))
             onShownChanged: Theme.barShown = shown
             mask: Region { item: win.shown ? hitZone : edgeStrip }
             // real blur behind the glass bar (KWin's blur effect)
@@ -143,10 +149,17 @@ Scope {
                             tip: "Start  ·  right-click: power"
                             onClicked: Bridge.key("start")
                             onRightClicked: Bridge.key("power")
+                            // the Sasy logo: his emblem (assets/sasy-emblem.png, kept out of git: it is third-party art);
+                            // if that file is not there, the plain S mark
                             Image {
-                                anchors.centerIn: parent; width: 19; height: 19
-                                source: Quickshell.shellDir + (Theme.dark ? "/assets/sasy-logo-light.svg" : "/assets/sasy-logo-dark.svg")
-                                sourceSize: Qt.size(40, 40)
+                                id: logo
+                                anchors.centerIn: parent
+                                readonly property bool emblem: status !== Image.Error && source.toString().endsWith("sasy-emblem.png")
+                                width: emblem ? 26 : 19; height: width
+                                source: Quickshell.shellDir + "/assets/sasy-emblem.png"
+                                sourceSize: Qt.size(104, 104); smooth: true; mipmap: true
+                                onStatusChanged: if (status === Image.Error)
+                                    source = Quickshell.shellDir + (Theme.dark ? "/assets/sasy-logo-light.svg" : "/assets/sasy-logo-dark.svg")
                             }
                         }
                         ColumnLayout {
@@ -379,15 +392,39 @@ Scope {
         readonly property var dev: UPower.displayDevice
         readonly property real pct: dev.percentage
         readonly property bool charging: dev.state === UPowerDeviceState.Charging
+        // plugged in: also when the battery limit holds it ("pending charge", e.g. 83% with an 80% limit) or it is
+        // full. Then it turns green with a bolt (before 9 Dec only real charging did, so a held battery looked unplugged)
+        readonly property bool plugged: charging || dev.state === UPowerDeviceState.PendingCharge || dev.state === UPowerDeviceState.FullyCharged
         visible: dev.isLaptopBattery
-        implicitWidth: 30; implicitHeight: 18
+        implicitWidth: plugged ? 42 : 30; implicitHeight: 18
+        Behavior on implicitWidth { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+        // the fill: on plugging in it sweeps up once from empty to the level; while really charging a soft shine runs
+        property real fill: pct
+        Behavior on fill { enabled: !plugSweep.running; NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+        onPluggedChanged: if (plugged) plugSweep.restart()
+        NumberAnimation { id: plugSweep; target: bat; property: "fill"; from: 0; to: bat.pct; duration: 1100; easing.type: Easing.OutCubic
+                          onFinished: bat.fill = Qt.binding(() => bat.pct) }
+        id: bat
         Rectangle { anchors.fill: parent; radius: 9; color: Theme.batteryTrack }
         Rectangle {
-            width: parent.width * Math.max(0.08, parent.pct); height: parent.height; radius: 9
-            color: parent.charging ? Theme.green : (parent.pct <= 0.15 ? Theme.danger : Theme.textOnSecondary)
+            id: batFill
+            width: parent.width * Math.max(0.08, parent.fill); height: parent.height; radius: 9
+            color: parent.plugged ? Theme.green : (parent.pct <= 0.15 ? Theme.danger : Theme.textOnSecondary)
+            Behavior on color { ColorAnimation { duration: 300 } }
+            clip: true
+            Rectangle {                                   // shine, only while really charging
+                visible: bat.charging
+                width: 10; height: parent.height; rotation: 18; color: "#66ffffff"
+                NumberAnimation on x { running: bat.charging; from: -12; to: 46; duration: 1600; loops: Animation.Infinite }
+            }
         }
-        Text { anchors.centerIn: parent; text: Math.round(parent.pct * 100)
-               color: Theme.layer0; font.family: Theme.font; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold }
+        Row {
+            anchors.centerIn: parent; spacing: 0
+            Text { visible: bat.plugged; text: "bolt"; anchors.verticalCenter: parent.verticalCenter
+                   color: Theme.layer0; font.family: Theme.icons; font.pixelSize: 12 }
+            Text { text: Math.round(bat.pct * 100); anchors.verticalCenter: parent.verticalCenter
+                   color: Theme.layer0; font.family: Theme.font; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold }
+        }
         function span(sec) { const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return (h ? h + " h " : "") + m + " min" }
         readonly property string tipText: Math.round(pct * 100) + "%  ·  "
             + (charging ? (dev.timeToFull > 0 ? "full in " + span(dev.timeToFull) : "charging")

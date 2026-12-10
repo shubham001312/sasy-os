@@ -24,6 +24,8 @@ JUNK = {
     # developer tools and second copies that only crowd Launchpad
     "assistant", "linguist", "designer", "qdbusviewer", "cmake-gui", "xfce4-about", "thunar-bulk-rename",
     "thunar-settings", "kdesystemsettings", "pavucontrol-qt",
+    # Sasy has its own Settings app; Plasma's is opened from Settings > Advanced
+    "systemsettings",
 }
 
 

@@ -2,6 +2,17 @@
 // Plasma does not tell Quickshell about workspaces or windows, so this script sends a small JSON
 // state to bridge.py over D-Bus whenever windows or the workspace change.
 function isApp(c) { return c.normalWindow && !c.skipTaskbar; }
+// Sasy's own app windows are drawn by Quickshell, so KWin sees them all as "org.quickshell": name them by title,
+// so the dock, the bar and screen time show the right app and icon
+const SASY_APPS = { "Settings": "sasy-settings" };
+function appOf(c) {
+    if (/quickshell/i.test(c.resourceClass || "") && SASY_APPS[c.caption]) return SASY_APPS[c.caption];
+    return c.desktopFileName || c.resourceClass || "";
+}
+function classOf(c) {
+    if (/quickshell/i.test(c.resourceClass || "") && SASY_APPS[c.caption]) return SASY_APPS[c.caption];
+    return c.resourceClass || "";
+}
 function state() {
     const a = workspace.activeWindow;
     const desks = workspace.desktops;
@@ -12,8 +23,8 @@ function state() {
         for (const d of c.desktops) used[d.id] = true;
         wins.push({
             id: String(c.internalId),
-            app: c.desktopFileName || c.resourceClass || "",
-            cls: c.resourceClass || "",
+            app: appOf(c),
+            cls: classOf(c),
             title: c.caption,
             min: c.minimized,
             active: c === a,
@@ -22,7 +33,7 @@ function state() {
     }
     return JSON.stringify({
         title: a && isApp(a) ? a.caption : "",
-        app: a && isApp(a) ? (a.resourceClass || "") : "",
+        app: a && isApp(a) ? (a.resourceClass || "") : "",       // bar text and screen time: unchanged (his choice)
         desktop: desks.indexOf(workspace.currentDesktop) + 1,
         count: desks.length,
         used: desks.map(d => !!used[d.id]),
@@ -45,7 +56,13 @@ function watch(c) {
     c.minimizedChanged.connect(send);
 }
 workspace.windowList().forEach(watch);
-workspace.windowAdded.connect(c => { watch(c); send(); });
+function sasyFit(w) {
+    // a window under the fixed top bar (above the usable area) moves down so it fits below the bar
+    if (!w || !w.normalWindow || w.skipTaskbar || w.fullScreen || w.minimized || !w.moveable) return;
+    const a = workspace.clientArea(KWin.PlacementArea, w), g = w.frameGeometry;
+    if (g.y < a.y - 1) w.frameGeometry = { x: g.x, y: a.y, width: g.width, height: Math.min(g.height, a.height) };
+}
+workspace.windowAdded.connect(c => { watch(c); sasyFit(c); send(); });
 workspace.windowRemoved.connect(send);
 workspace.windowActivated.connect(send);
 workspace.currentDesktopChanged.connect(send);

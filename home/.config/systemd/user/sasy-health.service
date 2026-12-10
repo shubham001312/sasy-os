@@ -1,0 +1,13 @@
+[Unit]
+Description=Sasy health watch (notes problems in ~/.local/share/sasy/issues.log, heals the shell)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/sasy-health
+Restart=always
+RestartSec=5
+Nice=10
+
+[Install]
+WantedBy=graphical-session.target

@@ -26,8 +26,11 @@ PAL = {
 }
 # glyph, colour, icon names (as apps and KDE ask for them)
 ICONS = [
-    ("settings", "slate", ["preferences-system", "systemsettings", "org.kde.systemsettings", "preferences-desktop"]),
-    ("folder", "sapphire", ["org.kde.dolphin", "system-file-manager", "org.xfce.thunar", "folder-open"]),
+    # never use names that other icons start with (preferences-system, preferences-desktop, folder-open): Plasma
+    # falls back from "preferences-desktop-keyboard" to "preferences-desktop" inside this theme first, so every
+    # settings page showed the same gear (found 9 Dec 2026)
+    ("settings", "slate", ["sasy-settings", "systemsettings", "org.kde.systemsettings"]),
+    ("folder", "sapphire", ["org.kde.dolphin", "system-file-manager"]),
     ("terminal", "night", ["utilities-terminal", "kitty", "org.kde.konsole", "terminal"]),
     ("calculate", "coral", ["accessories-calculator", "org.kde.kcalc", "kcalc"]),
     ("edit_note", "indigo", ["accessories-text-editor", "kate", "kwrite", "org.kde.kate", "org.kde.kwrite"]),

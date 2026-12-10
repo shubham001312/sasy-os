@@ -1,0 +1,11 @@
+#!/bin/sh
+# Shows the problems Sasy noted (newest last). Folder: ~/sasy-os/logs (issues.log, details/, fixed.log)
+#   sasy-issues        the last 40
+#   sasy-issues all    everything
+#   sasy-issues open   the folder in Files
+D="$HOME/sasy-os/logs"; [ -d "$HOME/sasy-os" ] || D="$HOME/.local/share/sasy/logs"
+case "$1" in
+  all) cat "$D/issues.log" 2>/dev/null || echo "No problems noted yet.";;
+  open) exec dolphin "$D";;
+  *) tail -n 40 "$D/issues.log" 2>/dev/null || echo "No problems noted yet.";;
+esac

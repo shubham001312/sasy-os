@@ -106,10 +106,17 @@ Scope {
         { name: "Lock Screen", kw: "lock screen away", sym: "lock", run: () => Quickshell.execDetached(["loginctl", "lock-session"]) },
         { name: "Power Options", kw: "shut down shutdown restart reboot log out logout power off", sym: "power_settings_new", run: () => ipc(["power", "toggle"]) },
         { name: "Control Centre", kw: "quick settings control centre center panel", sym: "tune", run: () => ipc(["cc", "toggle"]) },
+        { name: "Settings", kw: "settings preferences options configure sasy", sym: "settings", run: () => ipc(["settings", "launch"]) },
+        { name: "Digital Wellbeing", kw: "screen time usage wellbeing hours apps", sym: "self_improvement", run: () => ipc(["settings", "open", "wellbeing"]) },
+        { name: "Firewall & Privacy", kw: "firewall privacy home public network safety", sym: "shield", run: () => ipc(["settings", "open", "firewall"]) },
+        { name: "Security", kw: "security virus scan lock encryption", sym: "verified_user", run: () => ipc(["settings", "open", "security"]) },
+        { name: "Storage & Backup", kw: "storage disk space backup snapshots", sym: "hard_drive", run: () => ipc(["settings", "open", "storage"]) },
+        { name: "Keyboard Shortcuts", kw: "keys shortcuts keyboard touchpad gestures", sym: "keyboard", run: () => ipc(["settings", "open", "input"]) },
+        { name: "About This Laptop", kw: "about device hardware version", sym: "info", run: () => ipc(["settings", "open", "about"]) },
         { name: "App Store", kw: "app store install apps software discover flathub download", sym: "storefront",
-          run: () => Quickshell.execDetached(["sh", "-c", "command -v plasma-discover >/dev/null && exec plasma-discover; exec kitty --hold -e \"$HOME/.local/bin/sasy-get\""]) },
+          run: () => Bridge.run(["sh", "-c", "command -v plasma-discover >/dev/null && exec plasma-discover; exec kitty --hold -e \"$HOME/.local/bin/sasy-get\""]) },
         { name: "Check Hardware & Drivers", kw: "hardware drivers driver camera firmware bios update devices check", sym: "memory",
-          run: () => Quickshell.execDetached(["kitty", "--hold", "-e", Quickshell.env("HOME") + "/.local/bin/sasy-hardware"]) },
+          run: () => Bridge.run(["kitty", "--hold", "-e", Quickshell.env("HOME") + "/.local/bin/sasy-hardware"]) },
         { name: "All Apps", kw: "launchpad all apps applications", sym: "apps", run: () => { if (sm.launchpad) sm.launchpad.open = true } }
     ]
     // files from Plasma's file index (Baloo), asked a moment after you stop typing
@@ -196,8 +203,8 @@ Scope {
                           icon: a.icon, run: () => Bridge.launch(a) },
                         match(a.name, (a.genericName ?? "") + " " + (a.keywords ?? []).join(" ") + " " + (a.comment ?? "")))
                 for (const t of sm.settingsList)
-                    add({ kind: "set", key: "set:" + t.id, name: t.name, sub: "Settings · " + t.desc, sym: "settings",
-                          run: () => Quickshell.execDetached(["systemsettings", t.id]) }, match(t.name, t.desc))
+                    add({ kind: "set", key: "set:" + t.id, name: t.name, sub: "Settings · " + t.desc, sym: t.sym ?? "settings",
+                          run: () => Bridge.run(["systemsettings", t.id]) }, match(t.name, t.desc))
                 for (const c of sm.actions)
                     add({ kind: "act", key: "act:" + c.name, name: c.name, sub: "Sasy", sym: c.sym, run: c.run }, match(c.name, c.kw))
                 out.sort((x, y) => x.score - y.score || x.name.length - y.name.length)
@@ -221,7 +228,7 @@ Scope {
                 sm.files.forEach((f, i) => r.push({ kind: "file", name: f.name, sub: f.path.replace(Quickshell.env("HOME"), "~"),
                     sym: sm.fileIcon(f.name), section: i === 0 ? "Files" : "", run: () => sm.openFile(f.path) }))
                 r.push({ kind: "get", name: "Install “" + q + "”", sub: "Search every app store (Arch, Flathub, AUR)", sym: "download",
-                         section: "", run: () => Quickshell.execDetached(["kitty", "--hold", "-e", Quickshell.env("HOME") + "/.local/bin/sasy-get", q]) })
+                         section: "", run: () => Bridge.run(["kitty", "--hold", "-e", Quickshell.env("HOME") + "/.local/bin/sasy-get", q]) })
                 r.push({ kind: "web", name: "Search the web for “" + q + "”", sub: "Opens your browser", sym: "travel_explore",
                          section: "", run: () => Qt.openUrlExternally("https://www.google.com/search?q=" + encodeURIComponent(q)) })
                 return r
@@ -462,12 +469,9 @@ Scope {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 12
-                        Rectangle {
-                            implicitWidth: 36; implicitHeight: 36; radius: 18; color: Theme.primary
-                            Text { anchors.centerIn: parent; text: sm.userName.charAt(0).toUpperCase(); color: Theme.textOnPrimary
-                                   font.family: Theme.font; font.pixelSize: 16; font.weight: Font.DemiBold }
-                        }
-                        Text { Layout.fillWidth: true; text: sm.userName; color: Theme.textLayer0
+                        Avatar { size: 36
+                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { sm.open = false; Profile.change() } } }
+                        Text { Layout.fillWidth: true; text: Profile.name; color: Theme.textLayer0
                                font.family: Theme.font; font.pixelSize: 14 }
                         Rectangle {
                             implicitWidth: 40; implicitHeight: 40; radius: 20

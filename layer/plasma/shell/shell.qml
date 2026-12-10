@@ -14,5 +14,6 @@ ShellRoot {
     PowerMenu {}
     QuickLook {}
     ThemeSwitch {}
+    Settings { cc: cc }
     StartMenu { launchpad: lp }
 }

@@ -1,0 +1,9 @@
+{
+    "rules": [
+        { "pattern": { "feature": "procname", "matches": "qs" },       "profile": "Sasy No VidMem Reuse" },
+        { "pattern": { "feature": "procname", "matches": "chromium" }, "profile": "Sasy No VidMem Reuse" }
+    ],
+    "profiles": [
+        { "name": "Sasy No VidMem Reuse", "settings": [ { "key": "GLVidHeapReuseRatio", "value": 0 } ] }
+    ]
+}

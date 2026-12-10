@@ -101,6 +101,16 @@ Singleton {
 
     // shared state: the island follows the bar when it auto-hides
     property bool barShown: true
+    // the bar: "auto" (default, as it always was) = hides by itself and floats over windows.
+    // "fixed" = always shown, windows fit under it. ~/.config/sasy/bar
+    property bool barFixed: false
+    FileView {
+        path: Quickshell.env("HOME") + "/.config/sasy/bar"
+        watchChanges: true; printErrors: false
+        onFileChanged: reload()
+        onLoaded: t.barFixed = text().trim() === "fixed"
+        onLoadFailed: t.barFixed = false
+    }
     // room the bar keeps free in its middle for the Dynamic Island (0 when the island is hidden)
     property real islandGap: 0
     // a screenshot is being taken: bar and dock keep the state they had (no popping in or out)

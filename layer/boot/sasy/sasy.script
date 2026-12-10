@@ -1,0 +1,222 @@
+# Sasy start-up screen (Plymouth script theme). Design approved 10 Dec (layer/boot/design/boot-design.qml); the
+# pictures come from layer/boot/make-boot.sh, which also writes the places block below. Light on purpose: only
+# ready-made pictures are moved and faded, nothing is drawn live.
+#   0.0-0.8 s  "SASY" comes into focus (soft -> sharp) while its letters move together; the warm glow appears
+#   then       the Luma Spin loader turns; the glow grows a little with the REAL start-up progress
+#   the end    /opt/sasy/plymouth-ending (run by plymouth-quit.service) sends "sasy-ending" and waits ~1.2 s: the
+#              loader's two shapes slide into one circle, pulse out and fade; the word and glow take one breath.
+# Any screen: three picture sets rendered at their real size (hd 1920x1080, qhd 2560x1440, uhd 3840x2160). The
+# closest one at or above the size needed is used, scaled once at load time if needed, and centred.
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+Plymouth.SetRefreshRate(60);
+
+# ---- pick the set and the scale
+sw = Window.GetWidth(); sh = Window.GetHeight();
+fit = sw / 3840; if (sh / 2160 < fit) fit = sh / 2160;      # the whole design fits, like on a 4K screen
+need = 2160 * fit;                                          # the set height that would be used as it is
+if (need <= 1100) { set = "hd/"; setw = 1920; seth = 1080; }
+else if (need <= 1470) { set = "qhd/"; setw = 2560; seth = 1440; }
+else { set = "uhd/"; setw = 3840; seth = 2160; }
+k = need / seth;                                            # 1 on 1080p, 1440p and 4K screens
+if (k > 0.985 && k < 1.015) k = 1;
+cx = Window.GetX() + sw / 2;
+cy = Window.GetY() + sh / 2;
+fun X(px) { return Math.Int(cx + (px - setw / 2) * k + 0.5); }
+fun Y(py) { return Math.Int(cy + (py - seth / 2) * k + 0.5); }
+fun pic(name)
+{
+    img = Image(set + name);
+    if (k == 1) return img;
+    return img.Scale(Math.Int(img.GetWidth() * k + 0.5), Math.Int(img.GetHeight() * k + 0.5));
+}
+
+# ---- where everything sits in each set (pixels of that set)
+glow.x = 0; glow.y = 0;
+lx[0] = 0; lx[1] = 0; lx[2] = 0; lx[3] = 0; ly[0] = 0; ly[1] = 0; ly[2] = 0; ly[3] = 0;
+loader.x = 0; loader.y = 0;
+spread = 0;
+# >>> places (make-boot.sh writes this block)
+fun places()
+{
+    if (set == "hd/") { glow.x = 0; glow.y = 0; lx[0] = 627; lx[1] = 763; lx[2] = 923; lx[3] = 1077; ly[0] = 306; ly[1] = 307; ly[2] = 304; ly[3] = 308; loader.x = 911; loader.y = 793; spread = 33; }
+    if (set == "qhd/") { glow.x = 0; glow.y = 0; lx[0] = 837; lx[1] = 1032; lx[2] = 1251; lx[3] = 1447; ly[0] = 418; ly[1] = 419; ly[2] = 418; ly[3] = 419; loader.x = 1214; loader.y = 1057; spread = 44; }
+    if (set == "uhd/") { glow.x = 0; glow.y = 0; lx[0] = 1268; lx[1] = 1559; lx[2] = 1878; lx[3] = 2170; ly[0] = 633; ly[1] = 633; ly[2] = 633; ly[3] = 634; loader.x = 1821; loader.y = 1586; spread = 66; }
+}
+# <<< places
+places();
+
+fun clamp01(v) { if (v < 0) return 0; if (v > 1) return 1; return v; }
+fun ease(v) { v = clamp01(v); return v * v * (3 - 2 * v); }
+fun outCubic(v) { v = 1 - clamp01(v); return 1 - v * v * v; }
+fun pad3(n) { if (n < 10) return "00" + n; if (n < 100) return "0" + n; return "" + n; }
+fun pad2(n) { if (n < 10) return "0" + n; return "" + n; }
+
+# ---- the glow behind the word (and its brighter twin for the breath)
+# on screens taller than 16:9 the glow is stretched to the full height, so its faint top haze has no hard edge
+fun glowpic(name)
+{
+    img = Image(set + name);
+    w = Math.Int(img.GetWidth() * k + 0.5); h = Math.Int(img.GetHeight() * k + 0.5);
+    if (glow.tall) h = sh;
+    if (w == img.GetWidth() && h == img.GetHeight()) return img;
+    return img.Scale(w, h);
+}
+glow.tall = 0; if (sh > seth * k + 2) glow.tall = 1;
+glow.top = Y(glow.y); if (glow.tall) glow.top = Window.GetY();
+glow.sprite = Sprite(glowpic("glow.png"));
+glow.sprite.SetPosition(X(glow.x), glow.top, 1);
+glow.sprite.SetOpacity(0);
+glow.bright = Sprite(glowpic("glow-bright.png"));
+glow.bright.SetPosition(X(glow.x), glow.top, 2);
+glow.bright.SetOpacity(0);
+
+# ---- the letters: soft-focus, sharp and bright versions (the three share one box, so they line up)
+for (i = 0; i < 4; i++)
+{
+    blur[i] = Sprite(pic("L" + i + "-blur.png"));
+    sharp[i] = Sprite(pic("L" + i + "-sharp.png"));
+    bright[i] = Sprite(pic("L" + i + "-bright.png"));
+    blur[i].SetOpacity(0); sharp[i].SetOpacity(0); bright[i].SetOpacity(0);
+}
+
+# ---- the loader (Luma Spin): 150 frames for one 2.5 s turn; an ending is loaded when it is needed
+for (f = 0; f < 150; f++) loop[f] = pic("loop-" + pad3(f) + ".png");
+ld = Sprite(loop[0]);
+ld.SetPosition(X(loader.x), Y(loader.y), 20);
+ld.SetOpacity(0);
+endimg.loaded = 0;
+
+t = 0;            # seconds since the screen came up
+target = 0;       # real start-up progress (Plymouth)
+shown = 0;        # what the glow shows: follows target smoothly, only forwards
+frame = 0;        # loader frame
+ending = -1;      # -1: not asked; 0: waiting for the next start point; 1: playing
+endj = 0;
+asking = 0;       # the password field is up
+settled = 0;      # the letters reached their places
+
+fun place_letters(q)
+{
+    # q: 0 = letters spread (start) .. 1 = in place
+    for (i = 0; i < 4; i++)
+    {
+        x = X(lx[i] + (i - 1.5) * spread * (1 - q));
+        y = Y(ly[i]);
+        blur[i].SetPosition(x, y, 10);
+        sharp[i].SetPosition(x, y, 11);
+        bright[i].SetPosition(x, y, 12);
+    }
+}
+place_letters(0);
+
+fun refresh()
+{
+    t += 1 / 60;
+    fadeIn = ease((t - 0.03) / 0.45);
+    wordIn = outCubic((t - 0.08) / 0.7);
+    if (!settled) { place_letters(wordIn); if (wordIn >= 1) settled = 1; }
+    # progress: smooth, only forwards
+    if (target > shown) shown += (target - shown) * 0.08 + 0.0005;
+    if (shown > target) shown = target;
+    # the breath (during the ending)
+    b = 0;
+    if (ending == 1) { e = endj / 60; if (e > 0.07 && e < 0.63) b = Math.Sin(3.14159 * (e - 0.07) / 0.56); }
+    for (i = 0; i < 4; i++)
+    {
+        blur[i].SetOpacity(fadeIn * (1 - wordIn));
+        sharp[i].SetOpacity(fadeIn * wordIn);
+        bright[i].SetOpacity(fadeIn * wordIn * b);
+    }
+    # the glow: in steps of 1 % once settled, so the big picture is redrawn only when it really changes
+    g = wordIn * (0.61 + 0.39 * shown);
+    if (settled) g = Math.Int(g * 100 + 0.5) / 100;
+    glow.sprite.SetOpacity(g);
+    glow.bright.SetOpacity(g * b);
+    # the loader
+    if (asking) { ld.SetOpacity(0); return; }
+    if (ending == 1)
+    {
+        if (endj < 54) { ld.SetImage(endimg[endj]); ld.SetOpacity(1); }
+        else ld.SetOpacity(0);
+        endj += 1;
+        return;
+    }
+    frame = (frame + 1) % 150;
+    if (ending == 0 && frame % 15 == 0)
+    {
+        # start the ending from this very frame (an ending was made for every 15th loop frame)
+        v = Math.Int(frame / 15);
+        for (j = 0; j < 54; j++) endimg[j] = pic("end-" + v + "-" + pad2(j) + ".png");
+        ending = 1; endj = 1;
+        ld.SetImage(endimg[0]);
+        ld.SetOpacity(1);
+        return;
+    }
+    ld.SetImage(loop[frame]);
+    ld.SetOpacity(ease((t - 0.35) / 0.3));
+}
+Plymouth.SetRefreshFunction(refresh);
+
+fun progress(duration, p) { if (p > target) target = p; }
+Plymouth.SetBootProgressFunction(progress);
+
+# /opt/sasy/plymouth-ending says "sasy-ending" just before the sign-in screen
+fun status(s) { if (s == "sasy-ending" && ending < 0) { ending = 0; target = 1; } }
+Plymouth.SetUpdateStatusFunction(status);
+
+# ---- Home password (only asked if the chip ever fails to unlock Home): a calm field where the loader was
+entry.image = pic("entry.png");
+entry.sprite = Sprite(entry.image);
+entry.x = Math.Int(cx - entry.image.GetWidth() / 2);
+entry.y = Y(loader.y) + Math.Int(ld.GetImage().GetHeight() / 2 - entry.image.GetHeight() / 2);
+entry.sprite.SetPosition(entry.x, entry.y, 30);
+entry.sprite.SetOpacity(0);
+bullet.image = pic("bullet.png");
+bullet.step = bullet.image.GetWidth() * 1.6;
+label.sprite = Sprite();
+label.sprite.SetZ(30);
+bullets.count = 0;
+
+fun show_password(prompt, n)
+{
+    asking = 1;
+    entry.sprite.SetOpacity(1);
+    label.sprite.SetImage(Image.Text(prompt, 1.0, 0.91, 0.82, 1));
+    label.sprite.SetPosition(Math.Int(cx - label.sprite.GetImage().GetWidth() / 2), entry.y - label.sprite.GetImage().GetHeight() - Math.Int(entry.image.GetHeight() / 3), 30);
+    label.sprite.SetOpacity(1);
+    m = n; if (m > 16) m = 16;
+    while (bullets.count < m) { bullets[bullets.count] = Sprite(bullet.image); bullets.count += 1; }
+    for (i = 0; i < bullets.count; i++)
+    {
+        bullets[i].SetPosition(Math.Int(cx - m * bullet.step / 2 + i * bullet.step), entry.y + Math.Int((entry.image.GetHeight() - bullet.image.GetHeight()) / 2), 31);
+        if (i < m) bullets[i].SetOpacity(1); else bullets[i].SetOpacity(0);
+    }
+}
+fun show_normal()
+{
+    asking = 0;
+    entry.sprite.SetOpacity(0);
+    label.sprite.SetOpacity(0);
+    for (i = 0; i < bullets.count; i++) bullets[i].SetOpacity(0);
+}
+Plymouth.SetDisplayPasswordFunction(show_password);
+Plymouth.SetDisplayNormalFunction(show_normal);
+
+# ---- messages (e.g. a disk check): small text near the bottom
+message.sprite = Sprite();
+message.sprite.SetZ(30);
+fun show_message(text)
+{
+    message.sprite.SetImage(Image.Text(text, 0.85, 0.78, 0.72, 1));
+    message.sprite.SetPosition(Math.Int(cx - message.sprite.GetImage().GetWidth() / 2), Y(seth * 0.93), 30);
+    message.sprite.SetOpacity(1);
+}
+fun hide_message(text) { message.sprite.SetOpacity(0); }
+Plymouth.SetDisplayMessageFunction(show_message);
+Plymouth.SetHideMessageFunction(hide_message);
+
+# at quit the screen keeps the settled word
+fun quit() { place_letters(1); for (i = 0; i < 4; i++) { blur[i].SetOpacity(0); sharp[i].SetOpacity(1); bright[i].SetOpacity(0); } }
+Plymouth.SetQuitFunction(quit);

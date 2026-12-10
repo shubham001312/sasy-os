@@ -1,0 +1,12 @@
+[Unit]
+Description=Sasy power: Performance when the laptop starts on the charger (asusd switches on plug/unplug itself)
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+# asusd only switches on a plug/unplug event (Performance on the charger, Quiet on battery), so a start on the
+# charger stayed Balanced. Plasma's power-profiles-daemon is set too, so both show the same mode.
+ExecStart=/bin/sh -c 'grep -q 1 /sys/class/power_supply/ACAD/online || exit 0; asusctl profile set Performance; powerprofilesctl set performance'
+
+[Install]
+WantedBy=graphical-session.target

@@ -14,12 +14,23 @@ Singleton {
     property bool fullscreen: false
     property var windows: []
     property string error: ""
+    // the desktop is empty: no open (not minimised) window on this workspace. NOT "no window has the focus":
+    // a Sasy panel taking the focus (control centre, start menu) made the dock pop up (9 Dec)
+    readonly property bool empty: !(windows || []).some(w => !w.min && (w.desktop === 0 || w.desktop === desktop))
 
     // start an app. Terminal apps (btop, vim...) open inside kitty: Quickshell's own execute() ignores that flag
+    // Every app runs in its own systemd scope (app.slice), not inside the shell's service: so restarting the shell
+    // (or the health watch healing it) never closes your apps, and each app's memory is its own.
+    function run(args, dir) {
+        Quickshell.execDetached({ command: ["systemd-run", "--user", "--scope", "--slice=app.slice", "--collect", "--quiet", "--"].concat(args),
+                                  workingDirectory: dir || Quickshell.env("HOME") })
+    }
     function launch(entry) {
         if (!entry) return
-        if (entry.runInTerminal && entry.command && entry.command.length) Quickshell.execDetached(["kitty", "-e"].concat(entry.command))
-        else entry.execute()
+        const cmd = entry.command || []
+        if (!cmd.length) { entry.execute(); return }
+        if (entry.runInTerminal) run(["kitty", "-e"].concat(cmd), entry.workingDirectory)
+        else run(cmd, entry.workingDirectory)
     }
     // a file path as a link that also works with #, ? and % in the name
     function fileUrl(p) { return "file://" + String(p).split("/").map(encodeURIComponent).join("/") }
@@ -29,6 +40,7 @@ Singleton {
     function focus(id) { send("focus " + id) }
     function toggle(id) { send("toggle " + id) }
     function close(id) { send("close " + id) }
+    function fitAll() { send("fit all") }                 // windows under the fixed bar move below it
     // window previews for the dock (small pictures, in memory)
     signal thumbReady(string id, string path)
     function thumb(id) { send("thumb " + id) }
@@ -42,8 +54,8 @@ Singleton {
             onRead: line => {
                 let d
                 try { d = JSON.parse(line) } catch (e) { return }
-                if (d.key === "terminal") { Quickshell.execDetached(["kitty"]); return }
-                if (d.key === "files") { Quickshell.execDetached(["dolphin"]); return }
+                if (d.key === "terminal") { b.run(["kitty"]); return }
+                if (d.key === "files") { b.run(["dolphin"]); return }
                 if (d.key) { b.key(d.key); return }
                 if (d.thumb) { b.thumbReady(d.thumb, d.path); return }
                 if (d.thumbError) return

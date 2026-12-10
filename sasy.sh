@@ -13,13 +13,16 @@ command -v qs >/dev/null || { echo "Quickshell (qs) is not installed; the Sasy b
 
 say "Sasy helpers (dark/light switch, hotspot, app list tidy)"
 mkdir -p "$HOME/.local/bin" "$HOME/.local/lib/sasy/sasy/apps"
-for f in sasy-theme sasy-hotspot sasy-tidy-apps sasy-scan sasy-get sasy-run sasy-hardware; do
+for f in sasy-theme sasy-hotspot sasy-tidy-apps sasy-scan sasy-get sasy-run sasy-hardware sasy-health sasy-issues sasy-avatar sasy-typing; do
   install -m 755 "$REPO/home/.local/bin/$f" "$HOME/.local/bin/$f"
 done
 cp "$REPO/home/.local/lib/sasy/sasy/__init__.py" "$HOME/.local/lib/sasy/sasy/"
 cp "$REPO/home/.local/lib/sasy/sasy/apps/__init__.py" "$REPO/home/.local/lib/sasy/sasy/apps/tidyapps.py" \
    "$HOME/.local/lib/sasy/sasy/apps/"
 
+cp "$REPO/home/.local/share/applications/sasy-settings.desktop" "$HOME/.local/share/applications/"
+# NVIDIA: the Sasy shell and Chromium give freed graphics memory back at once (as NVIDIA does for KWin/Plasma)
+mkdir -p "$HOME/.nv" && cp "$REPO/home/.nv/nvidia-application-profiles-rc" "$HOME/.nv/"
 # double-click runner for downloaded apps (AppImage, Windows programs, Flatpak and package files)
 sed "s|SASY_HOME|$HOME|" "$REPO/home/.local/share/applications/sasy-run.desktop" > "$HOME/.local/share/applications/sasy-run.desktop"
 for m in $(sed -n 's/^MimeType=//p' "$REPO/home/.local/share/applications/sasy-run.desktop" | tr ';' ' '); do
@@ -31,6 +34,8 @@ mkdir -p "$HOME/.config/systemd/user"
 cp "$REPO/home/.config/systemd/user/"sasy-* "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload 2>/dev/null && systemctl --user enable --now sasy-scan-downloads.path sasy-security-weekly.timer sasy-tidy-apps.path >/dev/null 2>&1 || true
 systemctl --user enable sasy-shell.service >/dev/null 2>&1 || true
+systemctl --user enable --now sasy-health.service >/dev/null 2>&1 || true
+systemctl --user enable sasy-power.service >/dev/null 2>&1 || true   # Performance when starting on the charger
 
 say "Sasy look and shell for Plasma"
 bash "$REPO/layer/plasma/sasy-plasma.sh"

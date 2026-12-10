@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+GenericName=Sasy Settings
+Comment=Wi-Fi, sound, display, appearance, security, wellbeing and everything else
+Icon=sasy-settings
+Exec=qs -c sasy-shell ipc call settings launch
+Categories=Settings;
+Keywords=settings;preferences;sasy;options;
+StartupWMClass=sasy-settings

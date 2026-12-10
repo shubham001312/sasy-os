@@ -2,3 +2,17 @@ SASY-HANDOFF.md
 __pycache__/
 *.pyc
 .sentry-native/
+layer/boot/emblem.png
+layer/boot/emblem-mask.png
+layer/boot/sasy/throbber-*.png
+layer/boot/sasy/progress-*.png
+layer/boot/sasy/startup-animation-*.png
+layer/plasma/org.sasy.royal/contents/splash/emblem*.png
+layer/boot/sword-mask.png
+layer/plasma/org.sasy.royal/contents/splash/sword-mask.png
+layer/plasma/shell/assets/sasy-emblem.png
+logs/
+layer/sddm/sasy/emblem.png
+layer/sddm/sasy/sword-mask.png
+layer/sddm/sasy/GoogleSansFlex.ttf
+layer/sddm/sasy/emblem-hd.png

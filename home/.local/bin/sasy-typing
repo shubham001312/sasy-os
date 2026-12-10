@@ -1,0 +1,55 @@
+#!/bin/sh
+# sasy-typing: what happens when a key is held (default: every key repeats after 500 ms).
+#   sasy-typing letters norepeat|repeat   letters and numbers type once when held / repeat like other keys
+#   sasy-typing wait <ms>                 wait before a held key repeats (Backspace, arrows, Space, ...)
+#   sasy-typing apply                     set both from ~/.config/sasy/typing (defaults: repeat, 500)
+#   sasy-typing status                    print the saved choice
+# "norepeat" is the xkb option sasy:norepeat: /etc/xkb/rules/evdev + /etc/xkb/symbols/sasy (from layer/xkb,
+# installed by ./sasy-root.sh keyboard; KWin has cap_sys_nice, so libxkbcommon ignores ~/.config/xkb for it).
+set -eu
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+STATE="$CONF/sasy/typing"
+mkdir -p "$CONF/sasy"
+
+get() { v=$(sed -n "s/^$1=//p" "$STATE" 2>/dev/null | tail -n1); echo "${v:-$2}"; }
+save() {
+  l=$(get letters repeat); w=$(get wait 500)
+  case "$1" in letters) l=$2 ;; wait) w=$2 ;; esac
+  printf 'letters=%s\nwait=%s\n' "$l" "$w" > "$STATE"
+}
+
+set_letters() {
+  # keep his other keyboard options, only add/remove ours
+  old=$(kreadconfig6 --file kxkbrc --group Layout --key Options 2>/dev/null || true)
+  new=$(printf '%s' "$old" | tr ',' '\n' | grep -v -x -e 'sasy:norepeat' -e '' | paste -sd, -)
+  [ "$1" = norepeat ] && new=${new:+$new,}sasy:norepeat
+  kwriteconfig6 --file kxkbrc --group Layout --key Options "$new"
+  reload
+}
+
+# KWin rebuilds the keymap only on a real change notice (KConfigWatcher), and only reads Options when
+# ResetOldOptions=true, so flip it off and on with --notify.
+reload() {
+  kwriteconfig6 --notify --file kxkbrc --group Layout --key ResetOldOptions false
+  kwriteconfig6 --notify --file kxkbrc --group Layout --key ResetOldOptions true
+}
+
+set_wait() {
+  kwriteconfig6 --notify --file kcminputrc --group Keyboard --key RepeatDelay "$1"
+}
+
+case "${1:-status}" in
+  letters)
+    case "${2:-}" in norepeat|repeat) ;; *) echo "use: sasy-typing letters norepeat|repeat" >&2; exit 2 ;; esac
+    set_letters "$2"; save letters "$2" ;;
+  wait)
+    case "${2:-}" in ''|*[!0-9]*) echo "use: sasy-typing wait <ms>" >&2; exit 2 ;; esac
+    [ "$2" -ge 150 ] && [ "$2" -le 2000 ] || { echo "wait must be 150..2000 ms" >&2; exit 2; }
+    set_wait "$2"; save wait "$2" ;;
+  apply)
+    set_letters "$(get letters repeat)"; set_wait "$(get wait 500)"
+    [ -f "$STATE" ] || save none none ;;
+  status)
+    printf 'letters=%s\nwait=%s\n' "$(get letters repeat)" "$(get wait 500)" ;;
+  *) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

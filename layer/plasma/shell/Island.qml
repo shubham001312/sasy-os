@@ -150,7 +150,8 @@ Scope {
                      bar: muted ? 0 : v, end: muted ? "Muted" : Math.round(v * 100) + "%", size: [280, 40] }
         }
         case "info": return { icon: d.icon, title: d.title, sub: d.sub, size: [d.sub ? 300 : 250, d.sub ? 48 : 40] }
-        case "charge": return { icon: "bolt", tint: root.green, title: "Charging",
+        case "charge": return { icon: "bolt", tint: root.green,
+                                title: root.battery.state === UPowerDeviceState.Charging ? "Charging" : "Plugged in",
                                 end: Math.round(root.battery.percentage * 100) + "%", size: [290, 40] }
         case "shot": return { image: d.path, title: "Screenshot", sub: "Copied  ·  click to open", size: [380, 76], open: true }
         case "bt": return { icon: d.on ? "bluetooth_connected" : "bluetooth_disabled", title: d.name,

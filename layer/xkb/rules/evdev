@@ -1,0 +1,7 @@
+// Sasy: the normal keyboard rules plus one Sasy option (installed to /etc/xkb by ./sasy-root.sh keyboard;
+// libxkbcommon reads /etc/xkb before /usr/share/X11/xkb).
+// sasy:norepeat = letters and numbers type once when held (Mac way). Switch: sasy-typing.
+! include %S/evdev
+
+! option = symbols
+  sasy:norepeat = +sasy(norepeat)

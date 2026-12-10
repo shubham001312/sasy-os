@@ -162,8 +162,10 @@ Scope {
         signal acted()
         Layout.fillWidth: true
         spacing: 8
-        RoundBtn { icon: "arrow_back"; onClicked: cc.page = "" }
-        Text { Layout.fillWidth: true; text: ph.title; color: Theme.text; font.family: Theme.font; font.pixelSize: 22 }
+        // inside the Settings app (no panel page open) the page has its own title there: hide this one
+        RoundBtn { visible: cc.page !== ""; icon: "arrow_back"; onClicked: cc.page = "" }
+        Text { visible: cc.page !== ""; Layout.fillWidth: true; text: ph.title; color: Theme.text; font.family: Theme.font; font.pixelSize: 22 }
+        Item { visible: cc.page === ""; Layout.fillWidth: true }
         RoundBtn { visible: ph.action !== ""; icon: ph.action; on: ph.actionOn; enabled: ph.actionEnabled; onClicked: ph.acted() }
     }
     component Toggle: Rectangle {
@@ -549,7 +551,7 @@ Scope {
         }
         Item { Layout.fillWidth: true }
         RoundBtn { icon: cc.editing ? "check" : "edit"; on: cc.editing; onClicked: cc.editing = !cc.editing }
-        RoundBtn { visible: !cc.editing; icon: "settings"; onClicked: { run(["systemsettings"]); cc.open = false } }
+        RoundBtn { visible: !cc.editing; icon: "settings"; onClicked: { cc.open = false; Quickshell.execDetached(["qs", "-c", "sasy-shell", "ipc", "call", "settings", "launch"]) } }
         RoundBtn { visible: !cc.editing; icon: "lock"; onClicked: { cc.open = false; run(["loginctl", "lock-session"]) } }
         RoundBtn { visible: !cc.editing; icon: "power_settings_new"
                    onClicked: { cc.open = false; Quickshell.execDetached(["qs", "-c", "sasy-shell", "ipc", "call", "power", "toggle"]) } }
@@ -590,6 +592,11 @@ Scope {
             }
         }
     }
+    // the pages, for the Settings app too
+    function pageFor(name) {
+        return ({ wifi: wifiPage, bluetooth: btPage, hotspot: hotspotPage, sound: soundPage, asus: asusPage, night: nightPage })[name] ?? null
+    }
+    function setNetworkMode(mode) { run(["sudo", "-n", "/usr/local/bin/sasy-firewall", mode], () => fwRead.running = true) }
     function tileFor(k) {
         return ({ wifi: tWifi, bluetooth: tBt, dnd: tDnd, night: tNight, power: tPower, vpn: tVpn, adblock: tAds,
                   caffeine: tCaf, mic: tMic, game: tGame, airplane: tAir, refresh: tHz, kbd: tKbd, picker: tPick,
@@ -906,8 +913,20 @@ Scope {
                 Layout.fillWidth: true
                 implicitHeight: Math.max(56, ntext.implicitHeight + 18); radius: 18
                 color: nma.containsMouse ? Theme.cardHover : Theme.card
+                // slide it sideways to remove it (past a third of its width), click to open, × to remove
+                property real slide: 0
+                transform: Translate { x: nr.slide }
+                opacity: 1 - Math.min(1, Math.abs(slide) / (width * 0.6))
+                Behavior on slide { enabled: !nma.pressed; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 MouseArea { id: nma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: Notifs.open(nr.modelData) }
+                            property real startX: 0
+                            property bool slid: false
+                            onPressed: e => { startX = e.x - nr.slide; slid = false }
+                            onPositionChanged: e => { if (pressed) { const d = e.x - startX; if (Math.abs(d) > 8) slid = true; if (slid) nr.slide = d } }
+                            onReleased: {
+                                if (Math.abs(nr.slide) > nr.width / 3) Notifs.dismiss(nr.modelData)
+                                else { const was = slid; nr.slide = 0; if (!was) Notifs.open(nr.modelData) }
+                            } }
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10; spacing: 12
                     Item {

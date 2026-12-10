@@ -95,6 +95,13 @@ Scope {
         dragFrom = -1; dragTo = -1; dragOut = false; dropAt = -1          // the list changed under a drag: cancel it cleanly
         items = wantedIds.map(id => ({ id: id }))
     }
+    // for testing: which apps the dock shows, and the icon file each one gets
+    IpcHandler {
+        target: "dock"
+        function items(): string {
+            return root.items.map(o => o.id + " -> " + (Quickshell.iconPath(root.entryOf(o.id)?.icon ?? o.id, "application-x-executable")).split("/").pop()).join("\n")
+        }
+    }
     function windowsOf(id) { return Bridge.windows.filter(w => same(w.app, id) || same(w.cls, id)) }
     function entryOf(id) { return DesktopEntries.byId(id) ?? DesktopEntries.heuristicLookup(id) }
 
@@ -131,7 +138,7 @@ Scope {
             Connections { target: Theme; function onCapturingChanged() { if (Theme.capturing) win.held = win.live } }
             readonly property bool shown: Theme.capturing ? held : live
             readonly property bool live: !Bridge.fullscreen
-                && (root.pinnedOpen || hovered || Bridge.title === "" || Theme.appDragging)
+                && (root.pinnedOpen || hovered || Bridge.empty || Theme.appDragging)
             mask: Region { item: win.shown ? hitZone : edgeStrip; Region { item: pop.visible ? pop : null } }
             // real blur behind the glass (KWin's blur effect)
             BackgroundEffect.blurRegion: Region { item: win.shown ? dock : null; radius: dock.radius
@@ -195,7 +202,7 @@ Scope {
                         Repeater {
                             model: menuCol.entry?.actions ?? []
                             MenuItem { required property var modelData; icon: "bolt"; text: modelData.name
-                                       onActivated: modelData.execute() }
+                                       onActivated: { if (modelData.command && modelData.command.length) Bridge.run(modelData.command); else modelData.execute() } }
                         }
                         MenuItem { icon: menuCol.wins.length ? "add" : "open_in_new"; text: menuCol.wins.length ? "New window" : "Open"
                                    onActivated: Bridge.launch(menuCol.entry) }

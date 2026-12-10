@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+# Sasy health watch (user service sasy-health): notes every problem in ~/.local/share/sasy/issues.log so it can be
+# fixed later, and heals what it can by itself:
+#   - the Sasy shell lost its windows (graphics memory ran out: "Could not create EGL surface") -> restart it
+#   - the Sasy shell or a Sasy service stopped with an error -> noted
+#   - any app crashed (core dump) -> noted, with a short pop-up
+# Reads the journal only (no root). See the log with: sasy-issues
+# Where: ~/sasy-os/logs/ (next to the Sasy code, so Claude finds it when asked to "check the issues"; not in git):
+#   issues.log   one line per problem, newest last
+#   details/     the full story of each crash or shell error (backtrace, the log lines around it)
+#   fixed.log    lines moved here once fixed (by Claude, with what was done)
+import json, os, subprocess, threading, time
+
+BASE = os.path.expanduser("~/sasy-os/logs")
+if not os.path.isdir(os.path.expanduser("~/sasy-os")):
+    BASE = os.path.expanduser("~/.local/share/sasy/logs")
+LOG = os.path.join(BASE, "issues.log")
+DETAILS = os.path.join(BASE, "details")
+os.makedirs(DETAILS, exist_ok=True)
+# the log used to live in ~/.local/share/sasy: bring old lines over once
+OLD = os.path.expanduser("~/.local/share/sasy/issues.log")
+if os.path.isfile(OLD) and not os.path.islink(OLD):
+    with open(OLD) as f, open(LOG, "a") as g:
+        g.write(f.read())
+    os.remove(OLD)
+
+def detail(name, cmd):
+    """Save the full story of a problem in details/ and return the file's name."""
+    fn = time.strftime("%Y-%m-%d_%H-%M-%S_") + "".join(c if c.isalnum() or c in "-_" else "_" for c in name)[:40] + ".txt"
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.TimeoutExpired) as e:
+        out = f"(could not collect details: {e})"
+    with open(os.path.join(DETAILS, fn), "w") as f:
+        f.write(out[-200_000:])
+    # keep the folder small: the newest 60 files
+    files = sorted(os.listdir(DETAILS))
+    for old in files[:-60]:
+        try: os.remove(os.path.join(DETAILS, old))
+        except OSError: pass
+    return "details/" + fn
+lock = threading.Lock()
+last = {}
+
+def note(kind, text, notify=False, every=30):
+    key = kind + text[:60]
+    now = time.time()
+    if now - last.get(key, 0) < every:          # the same problem again within `every` s: noted once
+        return
+    last[key] = now
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {kind:10} {text.strip()[:400]}\n"
+    with lock:
+        with open(LOG, "a") as f:
+            f.write(line)
+        # keep the log small: last 2000 lines
+        try:
+            if os.path.getsize(LOG) > 400_000:
+                lines = open(LOG).readlines()[-2000:]
+                open(LOG, "w").writelines(lines)
+        except OSError:
+            pass
+    if notify:
+        subprocess.run(["notify-send", "-a", "Sasy", "-i", "dialog-warning", "Sasy noted a problem", text[:160]],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+last_heal = 0
+def crash_reason(path):
+    """A short reason from the backtrace: the first few named functions, and in which library they are."""
+    import re
+    names = []
+    try:
+        for line in open(path, errors="replace"):
+            m = re.match(r"\s+#\d+\s+0x[0-9a-f]+ (\S+) \((\S+)", line)
+            if m and m.group(1) != "n/a":
+                fn = m.group(1)
+                try:
+                    fn = subprocess.run(["c++filt", "-p", fn], capture_output=True, text=True, timeout=5).stdout.strip() or fn
+                except OSError:
+                    pass
+                names.append(f"{fn} in {m.group(2).split('+')[0]}")
+            if len(names) >= 3:
+                break
+    except OSError:
+        pass
+    return "; ".join(names) if names else "no backtrace (see the log)"
+
+def heal_shell(why):
+    global last_heal
+    if time.time() - last_heal < 60:             # never loop: at most once a minute
+        note("heal", "shell still unwell, not restarting again within a minute: " + why)
+        return
+    last_heal = time.time()
+    note("heal", "restarting the Sasy shell (bar, dock): " + why)
+    time.sleep(3)                                # let the graphics memory settle
+    subprocess.run(["systemctl", "--user", "restart", "sasy-shell"])
+
+def follow(args, handle):
+    while True:
+        try:
+            p = subprocess.Popen(["journalctl", "-f", "-n", "0", "-o", "json"] + args,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            for raw in p.stdout:
+                try:
+                    handle(json.loads(raw))
+                except (ValueError, KeyError, TypeError):
+                    pass
+        except OSError:
+            pass
+        time.sleep(5)
+
+def msg(e):
+    m = e.get("MESSAGE", "")
+    return bytes(m).decode(errors="replace") if isinstance(m, list) else str(m)
+
+def on_user(e):
+    m, comm, unit = msg(e), e.get("_COMM", ""), e.get("_SYSTEMD_USER_UNIT", "") or e.get("USER_UNIT", "")
+    if comm == "qs" and ("Could not create EGL surface" in m or "eglSwapBuffers failed" in m):
+        if time.time() - last.get("shell-egl", 0) > 60:
+            last["shell-egl"] = time.time()
+            d = detail("shell-graphics", ["sh", "-c", "nvidia-smi; echo; free -h; echo; journalctl -b --no-pager -n 300 --since '-3min'"])
+            note("shell", f"bar/dock lost their windows. Reason: graphics memory ran out ({m[:60]}). Healed by restarting the shell. Log: {d}")
+        threading.Thread(target=heal_shell, args=("graphics memory error",), daemon=True).start()
+    elif comm == "qs" and (" ERROR" in m or "caused by" in m or "TypeError" in m or "ReferenceError" in m):
+        note("shell", m, every=300)
+    elif comm == "qs" and "sasy bridge:" in m:
+        note("bridge", m)
+    elif comm == "systemd" and unit.startswith("sasy") and ("Failed with result" in m or "failed" in m.lower()):
+        note("service", f"{unit}: {m}", notify=True)
+    elif "eglSwapBuffers failed with 0x3003" in m or "Could not create EGL surface" in m:
+        note("graphics", f"{comm}: graphics memory ran out ({m[:80]})", every=120)
+
+def on_crash(e):
+    exe = e.get("COREDUMP_EXE", "") or e.get("COREDUMP_COMM", "?")
+    sig = e.get("COREDUMP_SIGNAL_NAME", "") or e.get("COREDUMP_SIGNAL", "")
+    pid = e.get("COREDUMP_PID", "")
+    app = os.path.basename(exe)
+    if time.time() - last.get("crash" + app, 0) < 60:
+        return
+    d = detail(app + "-crash", ["coredumpctl", "info", "--no-pager", str(pid)])
+    note("crash", f"{app} crashed ({sig}). Reason: {crash_reason(os.path.join(BASE, d))}. Log: {d}", notify=True, every=60)
+
+threading.Thread(target=follow, args=(["MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1"], on_crash), daemon=True).start()
+follow(["--user"], on_user)

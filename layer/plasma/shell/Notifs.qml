@@ -24,7 +24,7 @@ Singleton {
         persistenceSupported: true
         onNotification: n => {
             n.tracked = true
-            const e = { appName: n.appName, summary: n.summary, body: n.body, appIcon: n.appIcon, image: n.image,
+            const e = { id: ++ns.lastId, appName: n.appName, summary: n.summary, body: n.body, appIcon: n.appIcon, image: n.image,
                         desktopEntry: n.desktopEntry, critical: n.urgency === NotificationUrgency.Critical,
                         time: Date.now(), n: n }
             const keep = [e].concat(ns.list)
@@ -49,18 +49,29 @@ Singleton {
         }
     }
 
-    function forget(e) { list = list.filter(x => x !== e) }
+    property int lastId: 0
+    // Entries are found by their id: the list rows in the control centre get COPIES of the entries (a QML model
+    // hands out copies), so comparing the objects themselves never matched and nothing could be removed (9 Dec).
+    function real(e) { return e ? (list.find(x => x.id === e.id) ?? null) : null }
+    function forget(e) { if (e) list = list.filter(x => x.id !== e.id) }
     // open what it is about (the app's default action, else the app itself), then remove it. e = a list entry
     function open(e) {
+        e = real(e)
         if (!e) return
         const n = e.n
         const a = n ? (n.actions.find(x => x.identifier === "default") ?? (n.actions.length === 1 ? n.actions[0] : null)) : null
-        if (a) a.invoke()
-        else if (e.desktopEntry) Bridge.launch(DesktopEntries.byId(e.desktopEntry))
-        if (n) n.dismiss()
+        try {
+            if (a) a.invoke()
+            else if (e.desktopEntry) Bridge.launch(DesktopEntries.byId(e.desktopEntry))
+            if (n) n.dismiss()
+        } catch (err) { console.warn("notification open:", err) }
         forget(e)
     }
-    function dismiss(e) { if (e.n) e.n.dismiss(); forget(e) }
+    function dismiss(e) {
+        const r = real(e)
+        try { if (r && r.n) r.n.dismiss() } catch (err) { console.warn("notification dismiss:", err) }
+        forget(r ?? e)                       // always leaves the list, even if the app's side is already gone
+    }
     function clearAll() { for (const e of list.slice()) dismiss(e) }
 
     IpcHandler {

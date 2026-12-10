@@ -16,6 +16,7 @@ NAME = "sasy-bridge"
 XML = """<node><interface name="org.sasy.Bridge">
 <method name="Update"><arg direction="in" type="s"/></method>
 <method name="Key"><arg direction="in" type="s"/></method>
+<method name="Moved"><arg direction="in" type="s"/></method>
 <method name="Start"/>
 </interface></node>"""
 
@@ -27,11 +28,72 @@ def out(line):
     except BrokenPipeError:
         loop.quit()
 
+# ---- screen time (Digital Wellbeing): which app is in front, counted in 30 s steps while the screen is unlocked.
+# Kept on this laptop only: ~/.local/share/sasy/screentime/<day>.json = {"app": seconds}. Nothing is sent anywhere.
+ST_DIR = os.path.join(os.path.expanduser("~"), ".local", "share", "sasy", "screentime")
+st = {"app": "", "day": "", "data": {}, "dirty": 0}
+
+def note_app(state_json):
+    try:
+        d = json.loads(state_json)
+        st["app"] = (d.get("app") or "").lower() if d.get("title") else ""
+    except ValueError:
+        pass
+
+def st_load(day):
+    try:
+        with open(os.path.join(ST_DIR, day + ".json")) as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def st_save():
+    if not st["day"]:
+        return
+    try:
+        os.makedirs(ST_DIR, mode=0o700, exist_ok=True)
+        tmp = os.path.join(ST_DIR, ".tmp")
+        with open(tmp, "w") as f:
+            json.dump(st["data"], f)
+        os.replace(tmp, os.path.join(ST_DIR, st["day"] + ".json"))
+        st["dirty"] = 0
+    except OSError:
+        pass
+
+def locked():
+    try:
+        b = Gio.bus_get_sync(Gio.BusType.SESSION)
+        r = b.call_sync("org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver", "GetActive",
+                        None, GLib.VariantType("(b)"), 0, 1000, None)
+        return bool(r[0])
+    except GLib.Error:
+        return False
+
+def st_tick():
+    day = time.strftime("%Y-%m-%d")
+    if day != st["day"]:
+        st_save()
+        st["day"] = day; st["data"] = st_load(day)
+    if st["app"] and not locked():
+        st["data"][st["app"]] = st["data"].get(st["app"], 0) + 30
+        st["dirty"] += 1
+    if st["dirty"] >= 4:            # write every 2 minutes of use
+        st_save()
+    return True
+
 def on_call(conn, sender, path, iface, method, params, inv):
     if method == "Update":
         out(params[0])
+        note_app(params[0])
     elif method == "Start":            # tapping the Windows key (kwinrc ModifierOnlyShortcuts)
         out('{"key": "start"}')
+    elif method == "Moved":                  # windows the "fit" script pushed below the bar: remember where they were
+        try:
+            for m in json.loads(params[0]):
+                moved.setdefault(str(m["id"]), m)          # keep the first (original) place
+        except (ValueError, KeyError, TypeError):
+            pass
     elif method == "Key" and params[0] in ("screenshot", "fullshot", "cc", "launchpad", "terminal", "files", "playpause", "power", "start", "dismiss"):
         out('{"key": "%s"}' % params[0])
     inv.return_value(None)
@@ -71,6 +133,18 @@ ACTIONS = {
                      ' else { w.minimized = false; workspace.activeWindow = w; } }',
     "close": FIND + ' if (w) w.closeWindow();',
 }
+moved = {}
+FIT_JS = """function sasyFit(w) {
+    // a window under the fixed top bar (above the usable area) moves down so it fits below the bar
+    if (!w || !w.normalWindow || w.skipTaskbar || w.fullScreen || w.minimized || !w.moveable) return;
+    const a = workspace.clientArea(KWin.PlacementArea, w), g = w.frameGeometry;
+    if (g.y < a.y - 1) {
+        const o = { id: String(w.internalId), x: g.x, y: g.y, h: g.height, to: a.y };
+        w.frameGeometry = { x: g.x, y: a.y, width: g.width, height: Math.min(g.height, a.height) };
+        return o;
+    }
+}
+"""
 RUN_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "sasy-bridge")
 os.makedirs(RUN_DIR, mode=0o700, exist_ok=True)
 counter = itertools.count()
@@ -144,6 +218,21 @@ def command(line):
         run_js(ACTIONS[cmd] % arg)
     elif cmd == "thumb" and ID.match(arg):
         threading.Thread(target=thumb, args=(arg,), daemon=True).start()
+    elif cmd == "fit" and arg == "all":       # the bar is shown: windows under it move below it
+        run_js(FIT_JS + """
+const moved = [];
+workspace.windowList().forEach(w => { const o = sasyFit(w); if (o) moved.push(o); });
+if (moved.length) callDBus("org.sasy.Bridge", "/", "org.sasy.Bridge", "Moved", JSON.stringify(moved));""")
+    elif cmd == "fit" and arg == "undo":      # the bar hid again: put those windows back (unless you moved them since)
+        if moved:
+            run_js("const back = %s;" % json.dumps(list(moved.values())) + """
+workspace.windowList().forEach(w => {
+    const m = back.find(b => b.id === String(w.internalId));
+    if (!m || w.fullScreen || w.minimized) return;
+    const g = w.frameGeometry;
+    if (Math.abs(g.y - m.to) < 3 && Math.abs(g.x - m.x) < 3) w.frameGeometry = { x: g.x, y: m.y, width: g.width, height: m.h };
+});""")
+            moved.clear()
     elif cmd == "desktop" and arg.isdigit():
         run_js("const d = workspace.desktops[%d]; if (d) workspace.currentDesktop = d;" % (int(arg) - 1))
 
@@ -170,7 +259,9 @@ Gio.bus_own_name(Gio.BusType.SESSION, "org.sasy.Bridge", Gio.BusNameOwnerFlags.R
                  None, on_acquired, on_lost)
 # commands from the bar/dock; quit when the parent closes our stdin (Quickshell restarted or stopped)
 GLib.io_add_watch(GLib.IOChannel.unix_new(sys.stdin.fileno()), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, on_stdin)
+GLib.timeout_add_seconds(30, st_tick)
 loop.run()
+st_save()
 try:
     b = Gio.bus_get_sync(Gio.BusType.SESSION)
     kwin(b, "/Scripting", "org.kde.kwin.Scripting", "unloadScript", GLib.Variant("(s)", (NAME,)), None)

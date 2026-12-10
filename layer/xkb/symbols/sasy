@@ -1,0 +1,40 @@
+// Sasy: letters and numbers do not repeat when held (Mac way). Backspace, arrows, Space, symbols still do.
+partial alphanumeric_keys
+xkb_symbols "norepeat" {
+    key <AE01> { repeat = No };
+    key <AE02> { repeat = No };
+    key <AE03> { repeat = No };
+    key <AE04> { repeat = No };
+    key <AE05> { repeat = No };
+    key <AE06> { repeat = No };
+    key <AE07> { repeat = No };
+    key <AE08> { repeat = No };
+    key <AE09> { repeat = No };
+    key <AE10> { repeat = No };
+    key <AD01> { repeat = No };
+    key <AD02> { repeat = No };
+    key <AD03> { repeat = No };
+    key <AD04> { repeat = No };
+    key <AD05> { repeat = No };
+    key <AD06> { repeat = No };
+    key <AD07> { repeat = No };
+    key <AD08> { repeat = No };
+    key <AD09> { repeat = No };
+    key <AD10> { repeat = No };
+    key <AC01> { repeat = No };
+    key <AC02> { repeat = No };
+    key <AC03> { repeat = No };
+    key <AC04> { repeat = No };
+    key <AC05> { repeat = No };
+    key <AC06> { repeat = No };
+    key <AC07> { repeat = No };
+    key <AC08> { repeat = No };
+    key <AC09> { repeat = No };
+    key <AB01> { repeat = No };
+    key <AB02> { repeat = No };
+    key <AB03> { repeat = No };
+    key <AB04> { repeat = No };
+    key <AB05> { repeat = No };
+    key <AB06> { repeat = No };
+    key <AB07> { repeat = No };
+};

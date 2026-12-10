@@ -1,0 +1,9 @@
+[Plymouth Theme]
+Name=Sasy
+Description=SASY in warm grainy colours, a soft glow behind, the Luma Spin loader; follows the real start-up progress
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/sasy
+ScriptFile=/usr/share/plymouth/themes/sasy/sasy.script
+ConsoleLogBackgroundColor=0x000000

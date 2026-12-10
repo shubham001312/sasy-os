@@ -1,0 +1,21 @@
+#!/bin/sh
+# Sasy profile picture. ONE picture for the whole system: the accounts service keeps it in
+# /var/lib/AccountsService/icons/$USER (login screen, lock screen, Plasma, Sasy all read that one file;
+# ~/.face.icon points to it). No password needed for your own picture.
+#   sasy-avatar <image>   use this picture (any size: it is cut to a square, 512 px, for a sharp picture)
+#   sasy-avatar pick      choose a picture in a file dialog
+set -eu
+if [ "${1:-}" = pick ] || [ -z "${1:-}" ]; then
+  f=$(kdialog --title "Choose your profile picture" --getopenfilename "$HOME/Pictures" "image/png image/jpeg image/webp image/bmp") || exit 0
+else f="$1"; fi
+[ -f "$f" ] || { echo "No such picture: $f"; exit 1; }
+tmp=$(mktemp --suffix=.png)
+trap 'rm -f "$tmp"' EXIT
+magick "$f" -auto-orient -resize 512x512^ -gravity center -extent 512x512 -strip -define png:compression-level=9 "$tmp"
+[ "$(stat -c %s "$tmp")" -lt 1000000 ] || magick "$tmp" -resize 384x384 "$tmp"     # the accounts service takes up to 1 MB
+chmod 644 "$tmp"
+uid=$(id -u)
+busctl call org.freedesktop.Accounts "/org/freedesktop/Accounts/User$uid" org.freedesktop.Accounts.User SetIconFile s "$tmp"
+ln -sfn "/var/lib/AccountsService/icons/$USER" "$HOME/.face.icon"; ln -sfn .face.icon "$HOME/.face"
+notify-send -a Sasy -i "/var/lib/AccountsService/icons/$USER" "Profile picture changed" "Used everywhere: login, lock screen, Sasy" 2>/dev/null || true
+echo "Done."

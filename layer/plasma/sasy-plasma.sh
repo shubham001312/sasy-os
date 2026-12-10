@@ -17,6 +17,9 @@ mkdir -p "$HOME/.config/sasy"
 [ -s "$HOME/.config/sasy/dock.json" ] ||
   printf '{\n "pinnedApps": ["org.kde.dolphin", "chromium", "kitty", "systemsettings"]\n}\n' > "$HOME/.config/sasy/dock.json"
 $W kdeglobals --group KDE --key LookAndFeelPackage org.sasy.royal
+# after login: no splash animation (his choice, 9 Dec: too heavy); the desktop shows as soon as it is ready
+$W ksplashrc --group KSplash --key Engine none
+$W ksplashrc --group KSplash --key Theme None
 
 # 2. sleep never wakes on this laptop: Plasma must never sleep by itself.
 #    Lid closed = lock the screen. Idle = screen off, no sleep.
@@ -53,6 +56,9 @@ $W kwinrc --group org.kde.kdecoration2 --key theme Darkly
 $W kwinrc --group org.kde.kdecoration2 --key ButtonsOnLeft ""
 $W kwinrc --group org.kde.kdecoration2 --key ButtonsOnRight IAX
 $W kwinrc --group org.kde.kdecoration2 --key BorderSize None
+# a window opened from the terminal or another app (link, file, app) comes to the front, like on Windows/macOS
+# (KWin's default "Low" focus stealing prevention kept them behind on Wayland; his wish, 9 Dec)
+$W kwinrc --group Windows --key FocusStealingPreventionLevel 0
 $W kwinrc --group org.kde.kdecoration2 --key BorderSizeAuto false
 for g in Common Windeco; do
   $W darklyrc --group $g --key CornerRadius 18
@@ -88,6 +94,7 @@ $W kdeglobals --group Icons --key Theme "$ICONS"
 [ "${XDG_CURRENT_DESKTOP:-}" = KDE ] && [ -x /usr/lib/plasma-changeicons ] && /usr/lib/plasma-changeicons "$ICONS" >/dev/null 2>&1 || true
 $W kcminputrc --group Mouse --key cursorTheme Bibata-Modern-Classic
 $W kcminputrc --group Mouse --key cursorSize 24
+$W kcminputrc --group Keyboard --key NumLock 0          # NumLock on at start-up (0 = on), also on the lock screen
 # screen: 1.25 scale and adaptive refresh, only while Plasma runs (kscreen keeps it)
 if [ "${XDG_CURRENT_DESKTOP:-}" = KDE ] && command -v kscreen-doctor >/dev/null; then
   kscreen-doctor output.eDP-1.scale.1.25 output.eDP-1.vrrpolicy.automatic >/dev/null 2>&1 || true
@@ -123,7 +130,8 @@ fi
 # 4c. scrolling and keys like Sasy: touchpad natural (content follows fingers), mouse wheel normal
 $W kcminputrc --group Libinput --group 1267 --group 12410 --group "ELAN1203:00 04F3:307A Touchpad" --key NaturalScroll true
 $W kcminputrc --group Libinput --group 7119 --group 2208 --group "HID 1bcf:08a0 Mouse" --key NaturalScroll false
-$W kcminputrc --group Keyboard --key RepeatDelay 250
+# held keys repeat after 500 ms (was 250: accidental "ssss"); his choices kept in ~/.config/sasy/typing
+"$HOME/.local/bin/sasy-typing" apply || true
 $W kcminputrc --group Keyboard --key RepeatRate 35
 # tapping Super does nothing (your choice on Sasy too)
 $W kwinrc --group ModifierOnlyShortcuts --key Meta ""
@@ -216,6 +224,7 @@ fi
 QD="$HOME/.config/quickshell/sasy-shell"
 mkdir -p "$QD"
 cp -r "$HERE/shell/." "$QD/"
+rm -rf "$QD/live" "$QD/LiveWallpaper.qml" "$QD/Welcome.qml" "$HOME/.config/sasy/wallpaper"   # removed 9 Dec (his choice)
 rm -rf "$HOME/.config/quickshell/sasy-island" "$HOME/.config/autostart/sasy-island.desktop"   # old name
 # the shell runs as a user service (sasy-shell.service, installed by sasy.sh): clean session environment for the
 # apps it starts, and it restarts by itself if it ever crashes. The old autostart entry goes.
@@ -272,3 +281,16 @@ if [ "$(cat "$BAR_MARK" 2>/dev/null)" != "$BAR_VER" ] && command -v qdbus6 >/dev
 fi
 
 echo "Plasma: Sasy Royal look ready (it shows the next time you log in to Plasma)"
+
+# ---- Sasy OS logo and his profile picture: his emblem (layer/boot/emblem.png, local only)
+if [ -f "$HERE/../boot/emblem.png" ]; then
+  EMB="$(cd "$HERE/../boot" && pwd)/emblem.png"
+  mkdir -p ~/.local/share/sasy
+  [ -f ~/.local/share/sasy/avatar.png ] || magick "$EMB" -resize 512x512 ~/.local/share/sasy/avatar.png   # (the real one is made from his original picture; this is only a stand-in)
+  [ -f ~/.local/share/sasy/logo.png ] || magick "$EMB" -trim +repage -resize 256x256 ~/.local/share/sasy/logo.png
+  # his real picture is set with sasy-avatar (~/.face.icon links to the system file): never overwrite it
+  [ -e ~/.face.icon ] || [ -L ~/.face.icon ] || cp ~/.local/share/sasy/avatar.png ~/.face.icon
+  [ -e ~/.face ] || ln -sf .face.icon ~/.face
+  kwriteconfig6 --file kcm-about-distrorc --group General --key Name "Sasy OS"
+  kwriteconfig6 --file kcm-about-distrorc --group General --key LogoPath "$HOME/.local/share/sasy/logo.png"
+fi
